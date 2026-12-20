@@ -40,6 +40,12 @@ npm run build
 The build creates `main.js`. Copy `main.js`, `manifest.json`, and `styles.css`
 into `.obsidian\plugins\canvas-search` to install manually.
 
+## Releases
+
+GitHub Releases attach `main.js`, `manifest.json`, and `styles.css` to a tag
+that exactly matches `manifest.json`'s version. Do not install the source
+archive for a plugin update; Obsidian loads the three attached files.
+
 ## Compatibility notes
 
 Canvas runtime controls are not exposed by Obsidian's public type definitions.
