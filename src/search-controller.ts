@@ -18,6 +18,13 @@ import type {
   CanvasRuntime,
 } from "./types";
 
+class SearchCancelledError extends Error {
+  constructor() {
+    super("Search cancelled");
+    this.name = "SearchCancelledError";
+  }
+}
+
 interface SearchUi {
   panel: HTMLElement;
   input: HTMLInputElement;
@@ -42,6 +49,7 @@ export class CanvasSearchController extends Component {
   private activeItem: CanvasItemRuntime | undefined;
   private activeIndex = -1;
   private visible = false;
+  private disposed = false;
 
   constructor(
     private readonly app: App,
@@ -60,7 +68,9 @@ export class CanvasSearchController extends Component {
       (event) => this.onCanvasKeydown(event),
       { capture: true },
     );
-    this.observer = new MutationObserver(() => this.ensureToolbarButton());
+    this.observer = new MutationObserver(() => {
+      if (!this.disposed) this.ensureToolbarButton();
+    });
     this.observer.observe(this.canvas.wrapperEl, {
       childList: true,
       subtree: true,
@@ -69,14 +79,21 @@ export class CanvasSearchController extends Component {
   }
 
   onunload(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.observer?.disconnect();
+    this.observer = null;
     this.cancelPendingSearch();
     this.clearHighlights();
     this.ui?.panel.remove();
+    this.ui = null;
     this.buttonGroup?.remove();
+    this.buttonGroup = null;
+    this.searchButton = null;
   }
 
   show(): void {
-    if (!this.ui) return;
+    if (this.disposed || !this.ui) return;
     this.visible = true;
     this.ui.panel.classList.add("is-visible");
     this.ui.input.focus();
@@ -85,7 +102,7 @@ export class CanvasSearchController extends Component {
   }
 
   hide(): void {
-    if (!this.ui) return;
+    if (this.disposed || !this.ui) return;
     this.cancelPendingSearch();
     this.visible = false;
     this.ui.panel.classList.remove("is-visible");
@@ -95,12 +112,17 @@ export class CanvasSearchController extends Component {
   }
 
   toggle(): void {
+    if (this.disposed) return;
     if (this.visible) this.hide();
     else this.show();
   }
 
   isVisible(): boolean {
     return this.visible;
+  }
+
+  isFor(canvas: CanvasRuntime): boolean {
+    return this.canvas === canvas;
   }
 
   private createPanel(): void {
@@ -196,6 +218,7 @@ export class CanvasSearchController extends Component {
   }
 
   private ensureToolbarButton(): void {
+    if (this.disposed) return;
     if (this.searchButton?.isConnected) return;
     const controls =
       this.canvas.canvasControlsEl ??
@@ -229,6 +252,7 @@ export class CanvasSearchController extends Component {
   }
 
   private onCanvasKeydown(event: KeyboardEvent): void {
+    if (this.disposed) return;
     const hasModifier = event.ctrlKey || event.metaKey;
     if (!hasModifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") {
       return;
@@ -240,6 +264,7 @@ export class CanvasSearchController extends Component {
   }
 
   private scheduleSearch(delay = 120): void {
+    if (this.disposed) return;
     this.cancelPendingSearch();
     const timeoutWindow = this.ownerDocument.defaultView ?? window;
     this.debounceTimer = timeoutWindow.setTimeout(() => {
@@ -257,7 +282,7 @@ export class CanvasSearchController extends Component {
   }
 
   private async search(): Promise<void> {
-    if (!this.ui) return;
+    if (this.disposed || !this.ui) return;
     const query = this.ui.input.value;
     this.activeIndex = -1;
     this.activeItem = undefined;
@@ -275,16 +300,18 @@ export class CanvasSearchController extends Component {
 
     let targets: SearchTarget[];
     try {
-      targets = await this.buildTargets();
+      targets = await this.buildTargets(requestId);
     } catch (error) {
-      if (requestId !== this.requestId) return;
+      if (error instanceof SearchCancelledError || this.disposed || requestId !== this.requestId) {
+        return;
+      }
       console.error("Search in Canvas: failed to read canvas content", error);
       this.setStatus("Search failed");
       new Notice("Search in Canvas: could not read one or more nodes.");
       return;
     }
 
-    if (requestId !== this.requestId) return;
+    if (this.disposed || requestId !== this.requestId) return;
 
     try {
       this.matches = findMatches(query, targets, this.options);
@@ -302,18 +329,21 @@ export class CanvasSearchController extends Component {
     }
   }
 
-  private async buildTargets(): Promise<SearchTarget[]> {
+  private async buildTargets(requestId: number): Promise<SearchTarget[]> {
+    this.assertRequestActive(requestId);
     const data = this.canvas.getData?.();
     if (!data?.nodes) return this.buildTargetsFromRuntime();
 
     const targets: SearchTarget[] = [];
     for (const node of data.nodes) {
+      this.assertRequestActive(requestId);
       if (node.type === "group" && !this.options.searchGroups) continue;
-      targets.push(await this.buildNodeTarget(node));
+      targets.push(await this.buildNodeTarget(node, requestId));
     }
 
     if (this.options.searchEdges) {
       for (const edge of data.edges ?? []) {
+        this.assertRequestActive(requestId);
         if (!edge.label) continue;
         targets.push({
           id: edge.id,
@@ -352,7 +382,11 @@ export class CanvasSearchController extends Component {
     return targets;
   }
 
-  private async buildNodeTarget(node: CanvasNodeData): Promise<SearchTarget> {
+  private async buildNodeTarget(
+    node: CanvasNodeData,
+    requestId: number,
+  ): Promise<SearchTarget> {
+    this.assertRequestActive(requestId);
     switch (node.type) {
       case "text":
         return {
@@ -382,6 +416,7 @@ export class CanvasSearchController extends Component {
           file instanceof TFile && file.extension === "md"
             ? await this.app.vault.cachedRead(file)
             : "";
+        this.assertRequestActive(requestId);
         return {
           id: node.id,
           kind: "node",
@@ -402,12 +437,12 @@ export class CanvasSearchController extends Component {
   }
 
   private async navigate(direction: 1 | -1): Promise<void> {
-    if (!this.ui) return;
+    if (this.disposed || !this.ui) return;
     if (this.searchKey !== this.getSearchKey(this.ui.input.value)) {
       this.cancelPendingSearch();
       await this.search();
     }
-    if (!this.matches.length) return;
+    if (this.disposed || !this.ui || !this.matches.length) return;
 
     if (this.activeIndex < 0) {
       this.activeIndex = direction > 0 ? 0 : this.matches.length - 1;
@@ -452,7 +487,7 @@ export class CanvasSearchController extends Component {
   }
 
   private applyCurrentHighlights(): void {
-    if (!this.ui) return;
+    if (this.disposed || !this.ui) return;
     clearHighlightClasses(this.highlightedItems, this.activeItem);
     const items = this.matches
       .map((match) => this.getRuntimeItem(match))
@@ -475,6 +510,12 @@ export class CanvasSearchController extends Component {
   }
 
   private setStatus(text: string): void {
-    if (this.ui) this.ui.status.textContent = text;
+    if (!this.disposed && this.ui) this.ui.status.textContent = text;
+  }
+
+  private assertRequestActive(requestId: number): void {
+    if (this.disposed || requestId !== this.requestId) {
+      throw new SearchCancelledError();
+    }
   }
 }

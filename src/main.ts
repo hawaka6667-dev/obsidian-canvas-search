@@ -41,7 +41,8 @@ export default class CanvasSearchPlugin extends Plugin {
     const currentLeaves = new Set(this.app.workspace.getLeavesOfType("canvas"));
 
     for (const [leaf, controller] of this.controllers) {
-      if (!currentLeaves.has(leaf) || !this.getCanvas(leaf)) {
+      const canvas = currentLeaves.has(leaf) ? this.getCanvas(leaf) : undefined;
+      if (!canvas || !controller.isFor(canvas)) {
         controller.unload();
         this.controllers.delete(leaf);
       }
