@@ -54,6 +54,12 @@ export class CanvasSearchController extends Component {
   onload(): void {
     this.createPanel();
     this.ensureToolbarButton();
+    this.registerDomEvent(
+      this.canvas.wrapperEl,
+      "keydown",
+      (event) => this.onCanvasKeydown(event),
+      { capture: true },
+    );
     this.observer = new MutationObserver(() => this.ensureToolbarButton());
     this.observer.observe(this.canvas.wrapperEl, {
       childList: true,
@@ -220,6 +226,17 @@ export class CanvasSearchController extends Component {
       event.stopPropagation();
       this.hide();
     }
+  }
+
+  private onCanvasKeydown(event: KeyboardEvent): void {
+    const hasModifier = event.ctrlKey || event.metaKey;
+    if (!hasModifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.show();
   }
 
   private scheduleSearch(delay = 120): void {
