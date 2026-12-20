@@ -1,0 +1,64 @@
+export interface SearchOptions {
+  caseSensitive: boolean;
+  regex: boolean;
+  searchEdges: boolean;
+  searchGroups: boolean;
+}
+
+export interface SearchTarget {
+  id: string;
+  kind: "node" | "edge";
+  label: string;
+  text: string;
+}
+
+export interface SearchMatch extends SearchTarget {
+  start: number;
+  end: number;
+}
+
+export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
+  caseSensitive: false,
+  regex: false,
+  searchEdges: true,
+  searchGroups: true,
+};
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function createSearchExpression(
+  query: string,
+  options: Pick<SearchOptions, "caseSensitive" | "regex">,
+): RegExp {
+  const source = options.regex ? query : escapeRegex(query);
+  return new RegExp(source, options.caseSensitive ? "g" : "giu");
+}
+
+export function findMatches(query: string, targets: SearchTarget[], options: SearchOptions): SearchMatch[] {
+  if (!query) return [];
+
+  const expression = createSearchExpression(query, options);
+  const matches: SearchMatch[] = [];
+
+  for (const target of targets) {
+    expression.lastIndex = 0;
+    for (const match of target.text.matchAll(expression)) {
+      const matchText = match[0];
+      const start = match.index;
+      if (matchText.length === 0 || start === undefined) continue;
+      matches.push({
+        ...target,
+        start,
+        end: start + matchText.length,
+      });
+    }
+  }
+
+  return matches;
+}
+
+export function getMatchCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "match" : "matches"}`;
+}
