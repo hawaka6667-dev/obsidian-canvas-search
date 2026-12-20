@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SEARCH_OPTIONS, createSearchExpression, findMatches } from "./search";
+import { compareVersions } from "./version";
 
 describe("findMatches", () => {
   const target = {
@@ -40,5 +41,25 @@ describe("findMatches", () => {
 describe("createSearchExpression", () => {
   it("surfaces invalid regular expressions", () => {
     expect(() => createSearchExpression("[", { caseSensitive: false, regex: true })).toThrow();
+  });
+});
+
+describe("compareVersions", () => {
+  it("orders semantic versions numerically", () => {
+    expect(compareVersions("1.0.10", "1.0.2")).toBeGreaterThan(0);
+    expect(compareVersions("v2.0.0", "1.99.99")).toBeGreaterThan(0);
+    expect(compareVersions("1.0.1", "1.0.1")).toBe(0);
+  });
+});
+
+describe("large search input", () => {
+  it("finds matches without truncating the result set", () => {
+    const targets = Array.from({ length: 2000 }, (_, index) => ({
+      id: String(index),
+      kind: "node" as const,
+      label: `Node ${index}`,
+      text: "alpha beta",
+    }));
+    expect(findMatches("alpha", targets, DEFAULT_SEARCH_OPTIONS)).toHaveLength(2000);
   });
 });

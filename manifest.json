@@ -1,9 +1,9 @@
 {
   "id": "canvas-search",
   "name": "Canvas Search",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "1.15.1",
-  "description": "Search all node and edge text in Canvas with text highlights and result navigation.",
+  "description": "Fast, highlighted search across Canvas cards and edges, with safe large-Canvas batching and update checks.",
   "author": "Aether Moon",
   "authorUrl": "https://github.com/hawaka6667-dev",
   "isDesktopOnly": false

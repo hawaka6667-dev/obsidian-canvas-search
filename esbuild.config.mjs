@@ -1,4 +1,3 @@
-import { builtinModules } from "node:module";
 import { build, context } from "esbuild";
 
 const production = process.argv[2] === "production";
@@ -18,7 +17,6 @@ const options = {
     "@lezer/common",
     "@lezer/highlight",
     "@lezer/lr",
-    ...builtinModules,
   ],
   format: "cjs",
   logLevel: "info",

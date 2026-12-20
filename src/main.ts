@@ -1,26 +1,35 @@
-import { Plugin, type WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, type WorkspaceLeaf } from "obsidian";
 import { CanvasSearchController } from "./search-controller";
+import {
+  CanvasSearchSettingTab,
+  DEFAULT_SETTINGS,
+  checkLatestRelease,
+  showUpdateNotice,
+  type CanvasSearchSettings,
+} from "./settings";
 import type { CanvasRuntime, CanvasViewLike } from "./types";
 
 export default class CanvasSearchPlugin extends Plugin {
   private readonly controllers = new Map<WorkspaceLeaf, CanvasSearchController>();
+  settings: CanvasSearchSettings = { ...DEFAULT_SETTINGS };
 
-  onload(): void {
+  async onload(): Promise<void> {
+    await this.loadSettings();
+    this.addSettingTab(new CanvasSearchSettingTab(this.app, this));
     this.addCommand({
       id: "open-search",
       name: "Open search in Canvas",
-      hotkeys: [
-        {
-          modifiers: ["Mod"],
-          key: "f",
-        },
-      ],
       checkCallback: (checking) => {
         const controller = this.getActiveController();
         if (!controller) return false;
         if (!checking) controller.show();
         return true;
       },
+    });
+    this.addCommand({
+      id: "check-for-updates",
+      name: "Check for updates",
+      callback: () => void this.checkForUpdates(true),
     });
 
     this.registerEvent(
@@ -30,6 +39,9 @@ export default class CanvasSearchPlugin extends Plugin {
       this.app.workspace.on("active-leaf-change", () => this.syncControllers()),
     );
     this.app.workspace.onLayoutReady(() => this.syncControllers());
+    if (this.settings.checkUpdatesOnStartup) {
+      this.app.workspace.onLayoutReady(() => void this.checkForUpdates(false));
+    }
   }
 
   onunload(): void {
@@ -51,7 +63,7 @@ export default class CanvasSearchPlugin extends Plugin {
     for (const leaf of currentLeaves) {
       const canvas = this.getCanvas(leaf);
       if (!canvas || this.controllers.has(leaf)) continue;
-      const controller = new CanvasSearchController(this.app, canvas);
+      const controller = new CanvasSearchController(this.app, canvas, this.settings);
       controller.load();
       this.controllers.set(leaf, controller);
     }
@@ -76,5 +88,34 @@ export default class CanvasSearchPlugin extends Plugin {
       return undefined;
     }
     return canvas;
+  }
+
+  async loadSettings(): Promise<void> {
+    const saved = (await this.loadData()) as Partial<CanvasSearchSettings> | null;
+    this.settings = { ...DEFAULT_SETTINGS, ...saved };
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  async checkForUpdates(notifyUpToDate: boolean): Promise<string> {
+    try {
+      const update = await checkLatestRelease(this.manifest.version);
+      if (update) {
+        showUpdateNotice(update.version, update.url);
+        return `Canvas Search ${update.version} is available at ${update.url}`;
+      }
+      if (notifyUpToDate) {
+        new Notice(`Canvas Search ${this.manifest.version} is up to date.`);
+      }
+      return `Up to date (${this.manifest.version}).`;
+    } catch (error) {
+      console.error("Canvas Search: update check failed", error);
+      if (notifyUpToDate) {
+        new Notice("Canvas Search: update check failed. See the console for details.");
+      }
+      return "Update check failed. See the console for details.";
+    }
   }
 }

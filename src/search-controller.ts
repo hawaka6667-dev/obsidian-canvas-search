@@ -12,6 +12,7 @@ import {
   type SearchOptions,
   type SearchTarget,
 } from "./search";
+import type { CanvasSearchSettings } from "./settings";
 import type {
   CanvasItemRuntime,
   CanvasNodeData,
@@ -54,6 +55,7 @@ export class CanvasSearchController extends Component {
   constructor(
     private readonly app: App,
     private readonly canvas: CanvasRuntime,
+    private readonly settings: CanvasSearchSettings,
   ) {
     super();
     this.ownerDocument = canvas.wrapperEl.ownerDocument;
@@ -126,8 +128,9 @@ export class CanvasSearchController extends Component {
   }
 
   private createPanel(): void {
-    const panel = this.ownerDocument.createElement("div");
-    panel.className = "canvas-search-enhanced-panel";
+    const panel = this.canvas.wrapperEl.createDiv({
+      cls: "canvas-search-enhanced-panel",
+    });
     panel.setAttribute("role", "search");
     panel.setAttribute("aria-label", "Search in Canvas");
 
@@ -169,8 +172,6 @@ export class CanvasSearchController extends Component {
       nextButton,
       closeButton,
     };
-    this.canvas.wrapperEl.appendChild(panel);
-
     this.registerDomEvent(input, "input", () => this.scheduleSearch());
     this.registerDomEvent(input, "keydown", (event) => this.onInputKeydown(event));
     this.registerDomEvent(previousButton, "click", () => void this.navigate(-1));
@@ -225,14 +226,15 @@ export class CanvasSearchController extends Component {
       this.canvas.wrapperEl.querySelector<HTMLElement>(".canvas-controls");
     if (!controls) return;
 
-    const group = this.ownerDocument.createElement("div");
-    group.className = "canvas-control-group canvas-search-enhanced-control-group";
-    const button = this.ownerDocument.createElement("button");
-    button.type = "button";
-    button.className = "canvas-control-item";
+    const group = controls.createDiv({
+      cls: "canvas-control-group canvas-search-enhanced-control-group",
+    });
+    const button = group.createEl("button", {
+      cls: "canvas-control-item",
+      attr: { type: "button" },
+    });
     button.setAttribute("aria-label", "Search in Canvas");
     setIcon(button, "search");
-    group.appendChild(button);
     controls.prepend(group);
 
     this.buttonGroup = group;
@@ -296,7 +298,7 @@ export class CanvasSearchController extends Component {
     }
 
     const requestId = ++this.requestId;
-    this.setStatus("Searching…");
+    this.setStatus("Searching… 0%");
 
     let targets: SearchTarget[];
     try {
@@ -317,7 +319,7 @@ export class CanvasSearchController extends Component {
       this.matches = findMatches(query, targets, this.options);
       this.searchKey = this.getSearchKey(query);
       this.applyCurrentHighlights();
-      this.setStatus(getMatchCountLabel(this.matches.length));
+      this.setStatus(this.getResultCountStatus());
     } catch (error) {
       if (error instanceof SyntaxError) {
         this.matches = [];
@@ -335,10 +337,18 @@ export class CanvasSearchController extends Component {
     if (!data?.nodes) return this.buildTargetsFromRuntime();
 
     const targets: SearchTarget[] = [];
-    for (const node of data.nodes) {
+    for (let index = 0; index < data.nodes.length; index += 1) {
+      const node = data.nodes[index];
+      if (!node) continue;
       this.assertRequestActive(requestId);
       if (node.type === "group" && !this.options.searchGroups) continue;
       targets.push(await this.buildNodeTarget(node, requestId));
+      if ((index + 1) % this.settings.searchBatchSize === 0) {
+        this.setStatus(
+          `Searching… ${Math.round(((index + 1) / data.nodes.length) * 100)}%`,
+        );
+        await this.yieldToMain(requestId);
+      }
     }
 
     if (this.options.searchEdges) {
@@ -412,6 +422,18 @@ export class CanvasSearchController extends Component {
       case "file": {
         const path = node.file ?? "";
         const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
+        if (
+          file instanceof TFile &&
+          file.extension === "md" &&
+          file.stat.size > this.settings.maxFileSizeKb * 1024
+        ) {
+          return {
+            id: node.id,
+            kind: "node",
+            label: file.basename,
+            text: path,
+          };
+        }
         const content =
           file instanceof TFile && file.extension === "md"
             ? await this.app.vault.cachedRead(file)
@@ -486,13 +508,24 @@ export class CanvasSearchController extends Component {
     ].join("\u001f");
   }
 
+  private getResultCountStatus(): string {
+    const count = getMatchCountLabel(this.matches.length);
+    const uniqueItems = new Set(this.matches.map((match) => `${match.kind}:${match.id}`));
+    return uniqueItems.size > this.settings.maxHighlightNodes
+      ? `${count} · highlighting first ${this.settings.maxHighlightNodes}`
+      : count;
+  }
+
   private applyCurrentHighlights(): void {
     if (this.disposed || !this.ui) return;
     clearHighlightClasses(this.highlightedItems, this.activeItem);
     const items = this.matches
       .map((match) => this.getRuntimeItem(match))
       .filter((item): item is CanvasItemRuntime => item !== undefined);
-    this.highlightedItems = [...new Set(items)];
+    this.highlightedItems = [...new Set(items)].slice(
+      0,
+      this.settings.maxHighlightNodes,
+    );
     applyHighlights(
       this.ownerDocument,
       this.highlightedItems,
@@ -517,5 +550,13 @@ export class CanvasSearchController extends Component {
     if (this.disposed || requestId !== this.requestId) {
       throw new SearchCancelledError();
     }
+  }
+
+  private async yieldToMain(requestId: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timeoutWindow = this.ownerDocument.defaultView ?? window;
+      timeoutWindow.setTimeout(resolve, 0);
+    });
+    this.assertRequestActive(requestId);
   }
 }

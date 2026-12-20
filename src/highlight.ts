@@ -36,6 +36,7 @@ function getHighlightApi(ownerDocument: Document):
 function rangesForExpression(
   root: HTMLElement | SVGElement,
   expression: RegExp,
+  maximumRanges = 1000,
 ): Range[] {
   const ranges: Range[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -43,7 +44,7 @@ function rangesForExpression(
   let textNode = walker.nextNode();
 
   while (textNode) {
-    if (textNode instanceof Text && textNode.nodeValue) textNodes.push(textNode);
+    if (textNode.nodeType === 3 && textNode.nodeValue) textNodes.push(textNode as Text);
     textNode = walker.nextNode();
   }
 
@@ -56,6 +57,7 @@ function rangesForExpression(
 
   expression.lastIndex = 0;
   for (const match of fullText.matchAll(expression)) {
+    if (ranges.length >= maximumRanges) break;
     const start = match.index;
     if (start === undefined || match[0].length === 0) continue;
     const end = start + match[0].length;
@@ -123,12 +125,17 @@ export function applyHighlights(
     if (!element) continue;
 
     element.classList.add("canvas-search-enhanced-node");
-    matchRanges.push(...rangesForExpression(element, expression));
+    matchRanges.push(
+      ...rangesForExpression(element, expression, 1000 - matchRanges.length),
+    );
     if (item === activeItem) {
       element.classList.add("canvas-search-enhanced-active-node");
       expression.lastIndex = 0;
-      activeRanges.push(...rangesForExpression(element, expression));
+      activeRanges.push(
+        ...rangesForExpression(element, expression, 1000 - activeRanges.length),
+      );
     }
+    if (matchRanges.length >= 1000 && activeRanges.length >= 1000) break;
   }
 
   const api = getHighlightApi(ownerDocument);

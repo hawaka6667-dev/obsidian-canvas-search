@@ -1,6 +1,6 @@
 {
   "name": "obsidian-canvas-search",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Search text across an Obsidian Canvas and highlight every result.",
   "main": "main.js",
   "scripts": {
@@ -20,7 +20,6 @@
   "type": "module",
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "builtin-modules": "^5.5.0",
     "esbuild": "^0.28.2",
     "obsidian": "^1.16.0",
     "typescript": "^7.1.2",
