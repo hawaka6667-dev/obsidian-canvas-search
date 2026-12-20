@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SEARCH_OPTIONS, createSearchExpression, findMatches } from "./search";
 import { compareVersions } from "./version";
+import { normalizeSettings } from "./settings-data";
 
 describe("findMatches", () => {
   const target = {
@@ -12,6 +13,10 @@ describe("findMatches", () => {
 
   it("finds every case-insensitive literal occurrence", () => {
     expect(findMatches("alpha", [target], DEFAULT_SEARCH_OPTIONS)).toHaveLength(3);
+  });
+
+  it("honors a global result cap", () => {
+    expect(findMatches("alpha", [target], DEFAULT_SEARCH_OPTIONS, 2)).toHaveLength(2);
   });
 
   it("respects case sensitivity", () => {
@@ -61,5 +66,16 @@ describe("large search input", () => {
       text: "alpha beta",
     }));
     expect(findMatches("alpha", targets, DEFAULT_SEARCH_OPTIONS)).toHaveLength(2000);
+  });
+});
+
+describe("settings validation", () => {
+  it("repairs dangerous persisted batch sizes", () => {
+    expect(normalizeSettings({ searchBatchSize: 0 }).searchBatchSize).toBe(5);
+    expect(normalizeSettings({ searchBatchSize: -10 }).searchBatchSize).toBe(5);
+    expect(normalizeSettings({ maxMatches: -1 }).maxMatches).toBe(100);
+    expect(
+      normalizeSettings({ searchBatchSize: Number.POSITIVE_INFINITY }).searchBatchSize,
+    ).toBe(20);
   });
 });

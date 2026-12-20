@@ -1,9 +1,9 @@
 {
   "id": "canvas-search",
   "name": "Canvas Search",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minAppVersion": "1.15.1",
-  "description": "Fast, highlighted search across Canvas cards and edges, with safe large-Canvas batching and update checks.",
+  "description": "Search Canvas cards and edges with highlighted matches and responsive navigation for large canvases.",
   "author": "Aether Moon",
   "authorUrl": "https://github.com/hawaka6667-dev",
   "isDesktopOnly": false

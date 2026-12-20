@@ -36,7 +36,12 @@ export function createSearchExpression(
   return new RegExp(source, options.caseSensitive ? "g" : "giu");
 }
 
-export function findMatches(query: string, targets: SearchTarget[], options: SearchOptions): SearchMatch[] {
+export function findMatches(
+  query: string,
+  targets: SearchTarget[],
+  options: SearchOptions,
+  maximumMatches = Number.POSITIVE_INFINITY,
+): SearchMatch[] {
   if (!query) return [];
 
   const expression = createSearchExpression(query, options);
@@ -53,6 +58,7 @@ export function findMatches(query: string, targets: SearchTarget[], options: Sea
         start,
         end: start + matchText.length,
       });
+      if (matches.length >= maximumMatches) return matches;
     }
   }
 

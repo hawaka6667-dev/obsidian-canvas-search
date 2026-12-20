@@ -118,6 +118,18 @@ export function applyHighlights(
 
   const matchRanges: Range[] = [];
   const activeRanges: Range[] = [];
+  if (options.regex) {
+    for (const item of items) {
+      const element = getElement(item);
+      if (!element) continue;
+      element.classList.add("canvas-search-enhanced-node");
+      if (item === activeItem) {
+        element.classList.add("canvas-search-enhanced-active-node");
+      }
+    }
+    return;
+  }
+
   const expression = createSearchExpression(query, options);
 
   for (const item of items) {

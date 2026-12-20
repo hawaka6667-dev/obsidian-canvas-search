@@ -4,6 +4,7 @@ import {
   CanvasSearchSettingTab,
   DEFAULT_SETTINGS,
   checkLatestRelease,
+  normalizeSettings,
   showUpdateNotice,
   type CanvasSearchSettings,
 } from "./settings";
@@ -92,7 +93,7 @@ export default class CanvasSearchPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const saved = (await this.loadData()) as Partial<CanvasSearchSettings> | null;
-    this.settings = { ...DEFAULT_SETTINGS, ...saved };
+    this.settings = normalizeSettings(saved);
   }
 
   async saveSettings(): Promise<void> {

@@ -6,21 +6,14 @@ import {
   type App,
 } from "obsidian";
 import type CanvasSearchPlugin from "./main";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type CanvasSearchSettings,
+} from "./settings-data";
 import { compareVersions } from "./version";
 
-export interface CanvasSearchSettings {
-  searchBatchSize: number;
-  maxFileSizeKb: number;
-  maxHighlightNodes: number;
-  checkUpdatesOnStartup: boolean;
-}
-
-export const DEFAULT_SETTINGS: CanvasSearchSettings = {
-  searchBatchSize: 20,
-  maxFileSizeKb: 512,
-  maxHighlightNodes: 250,
-  checkUpdatesOnStartup: true,
-};
+export { DEFAULT_SETTINGS, normalizeSettings, type CanvasSearchSettings };
 
 interface ReleaseResponse {
   tag_name?: string;
@@ -101,6 +94,23 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.checkUpdatesOnStartup)
           .onChange(async (value) => {
             this.plugin.settings.checkUpdatesOnStartup = value;
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Maximum matches")
+      .setDesc("Stop collecting results after this many occurrences to bound memory use.")
+      .addText((text) =>
+        text
+          .setValue(String(this.plugin.settings.maxMatches))
+          .onChange(async (value) => {
+            this.plugin.settings.maxMatches = this.toBoundedInteger(
+              value,
+              100,
+              50000,
+              5000,
+            );
             await this.plugin.saveSettings();
           }),
       );

@@ -26,6 +26,42 @@ class SearchCancelledError extends Error {
   }
 }
 
+class UnsafeRegexError extends Error {
+  constructor() {
+    super("The regular expression exceeded the safe execution time.");
+    this.name = "UnsafeRegexError";
+  }
+}
+
+const REGEX_WORKER_SOURCE = `
+self.onmessage = (event) => {
+  try {
+    const { targets, source, flags, maximumMatches } = event.data;
+    const expression = new RegExp(source, flags);
+    const matches = [];
+    for (const target of targets) {
+      expression.lastIndex = 0;
+      for (const match of target.text.matchAll(expression)) {
+        if (match.index === undefined || match[0].length === 0) continue;
+        matches.push({
+          id: target.id,
+          kind: target.kind,
+          label: target.label,
+          text: target.text,
+          start: match.index,
+          end: match.index + match[0].length
+        });
+        if (matches.length >= maximumMatches) break;
+      }
+      if (matches.length >= maximumMatches) break;
+    }
+    self.postMessage({ matches });
+  } catch (error) {
+    self.postMessage({ error: String(error) });
+  }
+};
+`;
+
 interface SearchUi {
   panel: HTMLElement;
   input: HTMLInputElement;
@@ -316,15 +352,24 @@ export class CanvasSearchController extends Component {
     if (this.disposed || requestId !== this.requestId) return;
 
     try {
-      this.matches = findMatches(query, targets, this.options);
+      this.matches = await this.findMatchesInBatches(query, targets, requestId);
       this.searchKey = this.getSearchKey(query);
       this.applyCurrentHighlights();
       this.setStatus(this.getResultCountStatus());
     } catch (error) {
+      if (error instanceof SearchCancelledError || this.disposed || requestId !== this.requestId) {
+        return;
+      }
       if (error instanceof SyntaxError) {
         this.matches = [];
         this.clearHighlights();
         this.setStatus("Invalid regular expression");
+        return;
+      }
+      if (error instanceof UnsafeRegexError) {
+        this.matches = [];
+        this.clearHighlights();
+        this.setStatus("Unsafe regular expression (stopped after 750 ms)");
         return;
       }
       throw error;
@@ -334,7 +379,7 @@ export class CanvasSearchController extends Component {
   private async buildTargets(requestId: number): Promise<SearchTarget[]> {
     this.assertRequestActive(requestId);
     const data = this.canvas.getData?.();
-    if (!data?.nodes) return this.buildTargetsFromRuntime();
+    if (!data?.nodes) return this.buildTargetsFromRuntime(requestId);
 
     const targets: SearchTarget[] = [];
     for (let index = 0; index < data.nodes.length; index += 1) {
@@ -352,7 +397,10 @@ export class CanvasSearchController extends Component {
     }
 
     if (this.options.searchEdges) {
-      for (const edge of data.edges ?? []) {
+      const edges = data.edges ?? [];
+      for (let index = 0; index < edges.length; index += 1) {
+        const edge = edges[index];
+        if (!edge) continue;
         this.assertRequestActive(requestId);
         if (!edge.label) continue;
         targets.push({
@@ -361,14 +409,19 @@ export class CanvasSearchController extends Component {
           label: edge.label,
           text: edge.label,
         });
+        if ((index + 1) % this.settings.searchBatchSize === 0) {
+          await this.yieldToMain(requestId);
+        }
       }
     }
     return targets;
   }
 
-  private buildTargetsFromRuntime(): SearchTarget[] {
+  private async buildTargetsFromRuntime(requestId: number): Promise<SearchTarget[]> {
     const targets: SearchTarget[] = [];
+    let processed = 0;
     for (const node of this.canvas.nodes.values()) {
+      this.assertRequestActive(requestId);
       const text = node.text ?? node.filePath ?? node.url ?? node.label;
       if (!text) continue;
       targets.push({
@@ -377,9 +430,14 @@ export class CanvasSearchController extends Component {
         label: node.label ?? node.filePath ?? "Canvas node",
         text,
       });
+      processed += 1;
+      if (processed % this.settings.searchBatchSize === 0) {
+        await this.yieldToMain(requestId);
+      }
     }
     if (this.options.searchEdges) {
       for (const edge of this.canvas.edges.values()) {
+        this.assertRequestActive(requestId);
         if (!edge.label) continue;
         targets.push({
           id: edge.id,
@@ -387,9 +445,90 @@ export class CanvasSearchController extends Component {
           label: edge.label,
           text: edge.label,
         });
+        processed += 1;
+        if (processed % this.settings.searchBatchSize === 0) {
+          await this.yieldToMain(requestId);
+        }
       }
     }
     return targets;
+  }
+
+  private async findMatchesInBatches(
+    query: string,
+    targets: SearchTarget[],
+    requestId: number,
+  ): Promise<SearchMatch[]> {
+    const matches: SearchMatch[] = [];
+    const batchSize = this.settings.searchBatchSize;
+
+    for (let index = 0; index < targets.length; index += batchSize) {
+      this.assertRequestActive(requestId);
+      const remaining = this.settings.maxMatches - matches.length;
+      if (remaining <= 0) break;
+      const batch = targets.slice(index, index + batchSize);
+      const batchMatches = this.options.regex
+        ? await this.runRegexWorker(query, batch, requestId, remaining)
+        : findMatches(query, batch, this.options, remaining);
+      for (const match of batchMatches) matches.push(match);
+      this.setStatus(
+        `Matching… ${Math.round((Math.min(index + batchSize, targets.length) / Math.max(targets.length, 1)) * 100)}%`,
+      );
+      await this.yieldToMain(requestId);
+    }
+    return matches;
+  }
+
+  private async runRegexWorker(
+    query: string,
+    targets: SearchTarget[],
+    requestId: number,
+    maximumMatches: number,
+  ): Promise<SearchMatch[]> {
+    const ownerWindow = this.ownerDocument.defaultView;
+    if (!ownerWindow?.Worker || !ownerWindow.URL) {
+      throw new UnsafeRegexError();
+    }
+
+    const workerUrl = ownerWindow.URL.createObjectURL(
+      new ownerWindow.Blob([REGEX_WORKER_SOURCE], { type: "text/javascript" }),
+    );
+    const worker = new ownerWindow.Worker(workerUrl);
+
+    return await new Promise<SearchMatch[]>((resolve, reject) => {
+      const timeout = ownerWindow.setTimeout(() => {
+        worker.terminate();
+        ownerWindow.URL.revokeObjectURL(workerUrl);
+        reject(new UnsafeRegexError());
+      }, 750);
+
+      worker.onerror = (event) => {
+        ownerWindow.clearTimeout(timeout);
+        worker.terminate();
+        ownerWindow.URL.revokeObjectURL(workerUrl);
+        reject(event.error ?? new Error(event.message));
+      };
+      worker.onmessage = (
+        event: MessageEvent<{ matches?: SearchMatch[]; error?: string }>,
+      ) => {
+        ownerWindow.clearTimeout(timeout);
+        worker.terminate();
+        ownerWindow.URL.revokeObjectURL(workerUrl);
+        if (event.data.error) {
+          reject(new SyntaxError(event.data.error));
+          return;
+        }
+        resolve(event.data.matches ?? []);
+      };
+      worker.postMessage({
+        source: query,
+        flags: this.options.caseSensitive ? "g" : "giu",
+        targets,
+        maximumMatches,
+      });
+    }).finally(() => {
+      this.assertRequestActive(requestId);
+    });
   }
 
   private async buildNodeTarget(
@@ -510,10 +649,14 @@ export class CanvasSearchController extends Component {
 
   private getResultCountStatus(): string {
     const count = getMatchCountLabel(this.matches.length);
+    const matchLimit =
+      this.matches.length >= this.settings.maxMatches
+        ? ` · limit ${this.settings.maxMatches}`
+        : "";
     const uniqueItems = new Set(this.matches.map((match) => `${match.kind}:${match.id}`));
     return uniqueItems.size > this.settings.maxHighlightNodes
-      ? `${count} · highlighting first ${this.settings.maxHighlightNodes}`
-      : count;
+      ? `${count}${matchLimit} · highlighting first ${this.settings.maxHighlightNodes}`
+      : `${count}${matchLimit}`;
   }
 
   private applyCurrentHighlights(): void {
