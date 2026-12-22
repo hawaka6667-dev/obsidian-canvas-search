@@ -18,6 +18,7 @@ export { DEFAULT_SETTINGS, normalizeSettings, type CanvasSearchSettings };
 interface ReleaseResponse {
   tag_name?: string;
   html_url?: string;
+  version?: string;
 }
 
 export class CanvasSearchSettingTab extends PluginSettingTab {
@@ -32,10 +33,12 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("Check for updates & issues")
-      .setDesc(this.updateStatus)
+      .setName("Canvas Search")
+      .setDesc(
+        `Version ${this.plugin.manifest.version} · ${this.plugin.manifest.author ?? "Unknown author"} · ${this.updateStatus}`,
+      )
       .addButton((button) =>
-        button.setButtonText("Open issues").onClick(() => {
+        button.setButtonText("Issue").onClick(() => {
           window.open(
             "https://github.com/hawaka6667-dev/obsidian-canvas-search/issues",
             "_blank",
@@ -44,7 +47,7 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
         }),
       )
       .addButton((button) =>
-        button.setButtonText("Check now").onClick(async () => {
+        button.setButtonText("Check update").onClick(async () => {
           button.setDisabled(true);
           const result = await this.plugin.checkForUpdates(true);
           this.updateStatus = result;
@@ -134,15 +137,35 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
 export async function checkLatestRelease(
   currentVersion: string,
 ): Promise<{ version: string; url: string } | null> {
-  const response = await requestUrl({
-    url: "https://api.github.com/repos/hawaka6667-dev/obsidian-canvas-search/releases/latest",
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "Obsidian-Canvas-Search",
-    },
-  });
-  const release = response.json as ReleaseResponse;
-  const version = release.tag_name?.replace(/^v/, "") ?? "";
+  let release: ReleaseResponse | undefined;
+  try {
+    const response = await requestUrl({
+      url: "https://api.github.com/repos/hawaka6667-dev/obsidian-canvas-search/releases/latest",
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "Obsidian-Canvas-Search",
+      },
+      throw: false,
+    });
+    if (response.status >= 200 && response.status < 300) {
+      release = response.json as ReleaseResponse;
+    }
+  } catch {
+    // The raw repository manifest remains usable when the API rate limit is exhausted.
+  }
+
+  if (!release?.tag_name) {
+    const response = await requestUrl({
+      url: "https://raw.githubusercontent.com/hawaka6667-dev/obsidian-canvas-search/main/manifest.json",
+      throw: false,
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Update check failed with HTTP ${response.status}.`);
+    }
+    release = response.json as ReleaseResponse;
+  }
+
+  const version = (release.tag_name ?? release.version)?.replace(/^v/, "") ?? "";
   if (!version) throw new Error("The GitHub release did not contain a version.");
   if (compareVersions(version, currentVersion) <= 0) return null;
   return {

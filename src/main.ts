@@ -142,9 +142,9 @@ export default class CanvasSearchPlugin extends Plugin {
         return `Canvas Search ${update.version} is available at ${update.url}`;
       }
       if (notifyUpToDate) {
-        new Notice(`Canvas Search ${this.manifest.version} is up to date.`);
+        new Notice(`Canvas Search is up to date (v${this.manifest.version}).`);
       }
-      return `Up to date (${this.manifest.version}).`;
+      return `Up to date (v${this.manifest.version}).`;
     } catch (error) {
       console.error("Canvas Search: update check failed", error);
       if (notifyUpToDate) {
