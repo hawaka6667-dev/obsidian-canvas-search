@@ -241,7 +241,7 @@ export class CanvasSearchController extends Component {
     status.setAttribute("aria-live", "polite");
     footer.createSpan({
       cls: "canvas-search-enhanced-hint",
-      text: "Enter next · Shift+Enter previous · Esc close",
+      text: "Enter ↓ · Shift+Enter ↑ · Esc ×",
     });
 
     this.ui = {
