@@ -120,10 +120,15 @@
 }
 
 .canvas-search-enhanced-status {
+  flex: 0 0 auto;
+  min-width: 3.5rem;
+  max-width: 10rem;
   overflow: hidden;
   color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
 }
 
 .canvas-search-enhanced-hint {
