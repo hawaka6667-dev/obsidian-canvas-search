@@ -37,13 +37,6 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
         `Version ${this.plugin.manifest.version} · ${this.plugin.manifest.author ?? "Unknown author"} · ${this.updateStatus}`,
       )
       .addButton((button) =>
-        button.setButtonText("Default").onClick(async () => {
-          this.plugin.settings = { ...DEFAULT_SETTINGS };
-          await this.plugin.saveSettings();
-          this.display();
-        }),
-      )
-      .addButton((button) =>
         button.setButtonText("Open issues").onClick(() => {
           window.open(
             "https://github.com/hawaka6667-dev/obsidian-canvas-search/issues",
@@ -112,6 +105,17 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
             );
             await this.plugin.saveSettings();
           }),
+      );
+
+    new Setting(containerEl)
+      .setName("Defaults")
+      .setDesc("Restore the recommended search, file, highlight, and match limits.")
+      .addButton((button) =>
+        button.setButtonText("Default").onClick(async () => {
+          this.plugin.settings = { ...DEFAULT_SETTINGS };
+          await this.plugin.saveSettings();
+          this.display();
+        }),
       );
 
   }
