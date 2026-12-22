@@ -11,8 +11,18 @@ import {
 } from "./settings";
 import type { CanvasRuntime, CanvasViewLike } from "./types";
 
+interface ControllerEntry {
+  controller: CanvasSearchController;
+  canvas: CanvasRuntime;
+  view: CanvasViewLike;
+}
+
 export default class CanvasSearchPlugin extends Plugin {
-  private readonly controllers = new Map<WorkspaceLeaf, CanvasSearchController>();
+  private readonly controllers = new Map<WorkspaceLeaf, ControllerEntry>();
+  private readonly closingViews = new Map<
+    WorkspaceLeaf,
+    Pick<ControllerEntry, "canvas" | "view">
+  >();
   private readonly shortcutWindows = new Set<Window>();
   settings: CanvasSearchSettings = { ...DEFAULT_SETTINGS };
 
@@ -55,29 +65,66 @@ export default class CanvasSearchPlugin extends Plugin {
   }
 
   onunload(): void {
-    for (const controller of this.controllers.values()) controller.unload();
+    for (const entry of this.controllers.values()) this.removeController(entry);
     this.controllers.clear();
+    this.closingViews.clear();
   }
 
   private syncControllers(): void {
     const currentLeaves = new Set(this.app.workspace.getLeavesOfType("canvas"));
 
-    for (const [leaf, controller] of this.controllers) {
-      const canvas = currentLeaves.has(leaf) ? this.getCanvas(leaf) : undefined;
-      if (!canvas || !controller.isFor(canvas)) {
-        controller.unload();
+    for (const [leaf, closing] of this.closingViews) {
+      const view = currentLeaves.has(leaf) ? this.getCanvasView(leaf) : undefined;
+      if (
+        !view ||
+        view !== closing.view ||
+        view.canvas !== closing.canvas
+      ) {
+        this.closingViews.delete(leaf);
+      }
+    }
+
+    for (const [leaf, entry] of this.controllers) {
+      const view = currentLeaves.has(leaf) ? this.getCanvasView(leaf) : undefined;
+      const canvas = view?.canvas;
+      if (
+        !view ||
+        !canvas ||
+        view !== entry.view ||
+        canvas !== entry.canvas ||
+        entry.controller.isDisposed()
+      ) {
+        if (
+          entry.controller.isDisposed() &&
+          view === entry.view &&
+          canvas === entry.canvas
+        ) {
+          this.closingViews.set(leaf, {
+            canvas: entry.canvas,
+            view: entry.view,
+          });
+        }
+        this.removeController(entry);
         this.controllers.delete(leaf);
       }
     }
 
     for (const leaf of currentLeaves) {
-      const canvas = this.getCanvas(leaf);
+      if (this.closingViews.has(leaf)) continue;
+      const view = this.getCanvasView(leaf);
+      const canvas = view?.canvas;
       if (!canvas || this.controllers.has(leaf)) continue;
       const controller = new CanvasSearchController(this.app, canvas, this.settings);
-      controller.load();
-      this.controllers.set(leaf, controller);
+      const entry = { controller, canvas, view };
+      this.controllers.set(leaf, entry);
+      view.addChild(controller);
       this.registerShortcutWindow(canvas.wrapperEl.ownerDocument);
     }
+  }
+
+  private removeController(entry: ControllerEntry): void {
+    if (entry.controller.isDisposed()) return;
+    entry.view.removeChild(entry.controller);
   }
 
   private registerShortcutWindow(ownerDocument: Document): void {
@@ -108,21 +155,23 @@ export default class CanvasSearchPlugin extends Plugin {
     this.syncControllers();
     const activeLeaf = this.app.workspace.getMostRecentLeaf();
     if (!activeLeaf) return undefined;
-    return this.controllers.get(activeLeaf);
+    return this.controllers.get(activeLeaf)?.controller;
   }
 
-  private getCanvas(leaf: WorkspaceLeaf): CanvasRuntime | undefined {
+  private getCanvasView(leaf: WorkspaceLeaf): CanvasViewLike | undefined {
     const view = leaf.view as unknown as CanvasViewLike;
     const canvas = view.canvas;
     if (
       view.getViewType?.() !== "canvas" ||
+      typeof view.addChild !== "function" ||
+      typeof view.removeChild !== "function" ||
       !canvas?.wrapperEl ||
       !(canvas.nodes instanceof Map) ||
       !(canvas.edges instanceof Map)
     ) {
       return undefined;
     }
-    return canvas;
+    return view;
   }
 
   async loadSettings(): Promise<void> {

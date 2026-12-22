@@ -13,6 +13,7 @@ import {
   type SearchOptions,
   type SearchTarget,
 } from "./search";
+import { isConnectedChild } from "./lifecycle";
 import type { CanvasSearchSettings } from "./settings";
 import type {
   CanvasEdgeData,
@@ -83,14 +84,22 @@ interface SearchUi {
   closeButton: HTMLButtonElement;
 }
 
+interface ActiveRegexTask {
+  cancel: () => void;
+}
+
 export class CanvasSearchController extends Component {
   private readonly ownerDocument: Document;
   private readonly options: SearchOptions = { ...DEFAULT_SEARCH_OPTIONS };
   private buttonGroup: HTMLElement | null = null;
   private searchButton: HTMLButtonElement | null = null;
+  private toolbarButtonClickCleanup: (() => void) | null = null;
   private ui: SearchUi | null = null;
   private observer: MutationObserver | null = null;
+  private connectionObserver: MutationObserver | null = null;
   private debounceTimer: number | null = null;
+  private readonly pendingYieldCancellations = new Set<() => void>();
+  private activeRegexTask: ActiveRegexTask | null = null;
   private requestId = 0;
   private matches: SearchMatch[] = [];
   private searchKey = "";
@@ -113,28 +122,92 @@ export class CanvasSearchController extends Component {
   onload(): void {
     this.createPanel();
     this.ensureToolbarButton();
-    this.observer = new MutationObserver(() => {
-      if (!this.disposed) this.ensureToolbarButton();
+    this.observeCanvas();
+  }
+
+  private observeCanvas(): void {
+    this.disconnectObservers();
+    if (this.disposed) return;
+    const Observer = this.ownerDocument.defaultView?.MutationObserver;
+    if (!Observer) return;
+    const wrapper = this.canvas.wrapperEl;
+    if (!wrapper.isConnected) {
+      const connectionRoot = this.ownerDocument.documentElement;
+      this.connectionObserver = new Observer(() => {
+        if (this.disposed || !wrapper.isConnected) return;
+        this.observeCanvas();
+        this.ensureToolbarButton();
+      });
+      this.connectionObserver.observe(connectionRoot, {
+        childList: true,
+        subtree: true,
+      });
+      return;
+    }
+    this.observer = new Observer(() => {
+      if (this.disposed) return;
+      if (!wrapper.isConnected) {
+        this.observeCanvas();
+        return;
+      }
+      this.ensureToolbarButton();
     });
-    this.observer.observe(this.canvas.wrapperEl, {
+    this.observer.observe(wrapper, {
       childList: true,
       subtree: true,
     });
-    this.register(() => this.observer?.disconnect());
+
+    const ancestors = this.getCanvasAncestors();
+    this.connectionObserver = new Observer(() => {
+      if (this.disposed) return;
+      if (
+        !wrapper.isConnected ||
+        !this.hasSameNodes(ancestors, this.getCanvasAncestors())
+      ) {
+        this.observeCanvas();
+        this.ensureToolbarButton();
+      }
+    });
+    for (const ancestor of ancestors) {
+      this.connectionObserver.observe(ancestor, { childList: true });
+    }
+  }
+
+  private disconnectObservers(): void {
+    this.observer?.disconnect();
+    this.observer?.takeRecords();
+    this.observer = null;
+    this.connectionObserver?.disconnect();
+    this.connectionObserver?.takeRecords();
+    this.connectionObserver = null;
+  }
+
+  private getCanvasAncestors(): Node[] {
+    const ancestors: Node[] = [];
+    let ancestor = this.canvas.wrapperEl.parentNode;
+    while (ancestor) {
+      ancestors.push(ancestor);
+      ancestor = ancestor.parentNode;
+    }
+    return ancestors;
+  }
+
+  private hasSameNodes(left: Node[], right: Node[]): boolean {
+    return (
+      left.length === right.length &&
+      left.every((node, index) => node === right[index])
+    );
   }
 
   onunload(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.observer?.disconnect();
-    this.observer = null;
+    this.disconnectObservers();
     this.cancelPendingSearch();
     this.clearHighlights();
     this.ui?.panel.remove();
     this.ui = null;
-    this.buttonGroup?.remove();
-    this.buttonGroup = null;
-    this.searchButton = null;
+    this.removeToolbarButton();
   }
 
   show(replace = false): void {
@@ -171,6 +244,10 @@ export class CanvasSearchController extends Component {
 
   isFor(canvas: CanvasRuntime): boolean {
     return this.canvas === canvas;
+  }
+
+  isDisposed(): boolean {
+    return this.disposed;
   }
 
   handlesShortcutTarget(target: EventTarget | null): boolean {
@@ -339,10 +416,14 @@ export class CanvasSearchController extends Component {
   private ensureToolbarButton(): void {
     if (this.disposed) return;
     if (this.searchButton?.isConnected) return;
-    const controls =
-      this.canvas.canvasControlsEl ??
-      this.canvas.wrapperEl.querySelector<HTMLElement>(".canvas-controls");
-    if (!controls) return;
+    this.removeToolbarButton();
+    const wrapper = this.canvas.wrapperEl;
+    if (!wrapper.isConnected) return;
+    const configuredControls = this.canvas.canvasControlsEl;
+    const controls = isConnectedChild(wrapper, configuredControls)
+      ? configuredControls
+      : wrapper.querySelector<HTMLElement>(".canvas-controls");
+    if (!isConnectedChild(wrapper, controls)) return;
 
     const group = controls.createDiv({
       cls: "canvas-control-group canvas-search-enhanced-control-group",
@@ -357,7 +438,18 @@ export class CanvasSearchController extends Component {
 
     this.buttonGroup = group;
     this.searchButton = button;
-    this.registerDomEvent(button, "click", () => this.toggle());
+    const onClick = () => this.toggle();
+    button.addEventListener("click", onClick);
+    this.toolbarButtonClickCleanup = () =>
+      button.removeEventListener("click", onClick);
+  }
+
+  private removeToolbarButton(): void {
+    this.toolbarButtonClickCleanup?.();
+    this.toolbarButtonClickCleanup = null;
+    this.buttonGroup?.remove();
+    this.buttonGroup = null;
+    this.searchButton = null;
   }
 
   private onInputKeydown(event: KeyboardEvent): void {
@@ -382,11 +474,14 @@ export class CanvasSearchController extends Component {
   }
 
   private cancelPendingSearch(): void {
+    this.requestId += 1;
     if (this.debounceTimer !== null) {
       (this.ownerDocument.defaultView ?? window).clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
-    this.requestId += 1;
+    this.activeRegexTask?.cancel();
+    this.activeRegexTask = null;
+    for (const cancel of [...this.pendingYieldCancellations]) cancel();
   }
 
   private async search(): Promise<void> {
@@ -563,39 +658,58 @@ export class CanvasSearchController extends Component {
     const workerUrl = ownerWindow.URL.createObjectURL(
       new ownerWindow.Blob([REGEX_WORKER_SOURCE], { type: "text/javascript" }),
     );
-    const worker = new ownerWindow.Worker(workerUrl);
+    let worker: Worker;
+    try {
+      worker = new ownerWindow.Worker(workerUrl);
+    } catch (error) {
+      ownerWindow.URL.revokeObjectURL(workerUrl);
+      throw error;
+    }
 
+    let task: ActiveRegexTask;
     return await new Promise<SearchMatch[]>((resolve, reject) => {
-      const timeout = ownerWindow.setTimeout(() => {
-        worker.terminate();
-        ownerWindow.URL.revokeObjectURL(workerUrl);
-        reject(new UnsafeRegexError());
-      }, 750);
-
-      worker.onerror = (event) => {
+      let settled = false;
+      let timeout = 0;
+      const finish = (complete: () => void) => {
+        if (settled) return;
+        settled = true;
         ownerWindow.clearTimeout(timeout);
         worker.terminate();
         ownerWindow.URL.revokeObjectURL(workerUrl);
-        reject(event.error ?? new Error(event.message));
+        if (this.activeRegexTask === task) this.activeRegexTask = null;
+        complete();
+      };
+      task = {
+        cancel: () => finish(() => reject(new SearchCancelledError())),
+      };
+      this.activeRegexTask?.cancel();
+      this.activeRegexTask = task;
+      timeout = ownerWindow.setTimeout(() => {
+        finish(() => reject(new UnsafeRegexError()));
+      }, 750);
+
+      worker.onerror = (event) => {
+        finish(() => reject(event.error ?? new Error(event.message)));
       };
       worker.onmessage = (
         event: MessageEvent<{ matches?: SearchMatch[]; error?: string }>,
       ) => {
-        ownerWindow.clearTimeout(timeout);
-        worker.terminate();
-        ownerWindow.URL.revokeObjectURL(workerUrl);
         if (event.data.error) {
-          reject(new SyntaxError(event.data.error));
+          finish(() => reject(new SyntaxError(event.data.error)));
           return;
         }
-        resolve(event.data.matches ?? []);
+        finish(() => resolve(event.data.matches ?? []));
       };
-      worker.postMessage({
-        source: query,
-        flags: this.options.caseSensitive ? "g" : "giu",
-        targets,
-        maximumMatches,
-      });
+      try {
+        worker.postMessage({
+          source: query,
+          flags: this.options.caseSensitive ? "g" : "giu",
+          targets,
+          maximumMatches,
+        });
+      } catch (error) {
+        finish(() => reject(error));
+      }
     }).finally(() => {
       this.assertRequestActive(requestId);
     });
@@ -886,7 +1000,17 @@ export class CanvasSearchController extends Component {
   private async yieldToMain(requestId: number): Promise<void> {
     await new Promise<void>((resolve) => {
       const timeoutWindow = this.ownerDocument.defaultView ?? window;
-      timeoutWindow.setTimeout(resolve, 0);
+      let complete = false;
+      let timer = 0;
+      const finish = () => {
+        if (complete) return;
+        complete = true;
+        timeoutWindow.clearTimeout(timer);
+        this.pendingYieldCancellations.delete(finish);
+        resolve();
+      };
+      this.pendingYieldCancellations.add(finish);
+      timer = timeoutWindow.setTimeout(finish, 0);
     });
     this.assertRequestActive(requestId);
   }

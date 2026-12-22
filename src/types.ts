@@ -1,3 +1,5 @@
+import type { Component } from "obsidian";
+
 export interface CanvasNodeData {
   id: string;
   type?: string;
@@ -47,6 +49,8 @@ export interface CanvasRuntime {
 }
 
 export interface CanvasViewLike {
+  addChild: Component["addChild"];
+  removeChild: Component["removeChild"];
   canvas?: CanvasRuntime;
   file?: {
     path: string;

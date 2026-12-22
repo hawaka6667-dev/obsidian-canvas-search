@@ -9,6 +9,7 @@ import {
 } from "./search";
 import { compareVersions } from "./version";
 import { normalizeSettings } from "./settings-data";
+import { isConnectedChild } from "./lifecycle";
 
 describe("findMatches", () => {
   const target = {
@@ -147,6 +148,32 @@ describe("large search input", () => {
       text: "alpha beta",
     }));
     expect(findMatches("alpha", targets, DEFAULT_SEARCH_OPTIONS)).toHaveLength(2000);
+  });
+});
+
+describe("Canvas teardown guards", () => {
+  const child = {} as HTMLElement;
+  const root = {
+    isConnected: true,
+    contains: (candidate: Node) => candidate === child,
+  } as unknown as HTMLElement;
+
+  it("accepts connected controls owned by the Canvas wrapper", () => {
+    Object.assign(child, { isConnected: true });
+    expect(isConnectedChild(root, child)).toBe(true);
+  });
+
+  it("rejects detached wrappers, detached controls, and unrelated controls", () => {
+    Object.assign(child, { isConnected: false });
+    expect(isConnectedChild(root, child)).toBe(false);
+
+    Object.assign(root, { isConnected: false });
+    Object.assign(child, { isConnected: true });
+    expect(isConnectedChild(root, child)).toBe(false);
+
+    Object.assign(root, { isConnected: true });
+    const unrelated = { isConnected: true } as HTMLElement;
+    expect(isConnectedChild(root, unrelated)).toBe(false);
   });
 });
 
