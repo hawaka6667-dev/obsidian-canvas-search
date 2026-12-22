@@ -204,8 +204,8 @@ export class CanvasSearchController extends Component {
     });
     input.setAttribute("aria-label", "Search query");
 
-    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
     const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
+    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
     const closeButton = this.createIconButton(inputRow, "x", "Close search");
 
     const replaceRow = panel.createDiv({
@@ -233,15 +233,19 @@ export class CanvasSearchController extends Component {
     this.createCheckbox(optionsRow, "Edges", "searchEdges", true);
 
     const footer = bottomRow.createDiv({ cls: "canvas-search-enhanced-footer" });
-    const status = footer.createDiv({
+    const hint = footer.createSpan({ cls: "canvas-search-enhanced-hint" });
+    hint.appendText("Enter ┘ · Shift+Enter ┘ · Esc ");
+    hint.appendText("╵");
+
+    const statusRow = panel.createDiv({
+      cls: "canvas-search-enhanced-status-row",
+    });
+    const status = statusRow.createDiv({
       cls: "canvas-search-enhanced-status",
       text: "",
     });
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    const hint = footer.createSpan({ cls: "canvas-search-enhanced-hint" });
-    hint.appendText("Enter ┘ · Shift+Enter ┘ · Esc ");
-    hint.appendText("╵");
 
     this.ui = {
       panel,
@@ -863,7 +867,9 @@ export class CanvasSearchController extends Component {
   }
 
   private setStatus(text: string): void {
-    if (!this.disposed && this.ui) this.ui.status.textContent = text;
+    if (this.disposed || !this.ui) return;
+    this.ui.status.textContent = text;
+    this.ui.status.parentElement?.classList.toggle("is-visible", text.length > 0);
   }
 
   private assertRequestActive(requestId: number): void {

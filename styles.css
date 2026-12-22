@@ -111,7 +111,7 @@
 
 .canvas-search-enhanced-footer {
   flex: 1 1 auto;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--size-4-3);
   min-width: 0;
   min-height: 1.25rem;
@@ -126,8 +126,16 @@
   white-space: nowrap;
 }
 
-.canvas-search-enhanced-status:empty {
+.canvas-search-enhanced-status-row {
   display: none;
+  min-height: 1.25rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.canvas-search-enhanced-status-row.is-visible {
+  display: flex;
+  align-items: center;
 }
 
 .canvas-search-enhanced-hint {
