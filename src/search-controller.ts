@@ -203,22 +203,9 @@ export class CanvasSearchController extends Component {
     });
     input.setAttribute("aria-label", "Search query");
 
-    const previousButton = inputRow.createEl("button", {
-      text: "↑",
-      cls: "canvas-search-enhanced-icon-button",
-      attr: {
-        type: "button",
-        "aria-label": "Previous match",
-      },
-    });
-    const nextButton = inputRow.createEl("button", {
-      text: "↓",
-      cls: "canvas-search-enhanced-icon-button",
-      attr: {
-        type: "button",
-        "aria-label": "Next match",
-      },
-    });
+    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
+    const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
+    const closeButton = this.createIconButton(inputRow, "x", "Close search");
 
     const replaceRow = panel.createDiv({
       cls: "canvas-search-enhanced-replace-row",
@@ -237,27 +224,23 @@ export class CanvasSearchController extends Component {
       text: "Replace all",
       attr: { type: "button" },
     });
-    inputRow.append(replaceRow);
-    const closeButton = this.createIconButton(inputRow, "x", "Close search");
-
-    const bottomRow = panel.createDiv({ cls: "canvas-search-enhanced-bottom-row" });
-    const optionsRow = bottomRow.createDiv({ cls: "canvas-search-enhanced-options" });
+    const optionsRow = panel.createDiv({ cls: "canvas-search-enhanced-options" });
     this.createCheckbox(optionsRow, "Match case", "caseSensitive");
     this.createCheckbox(optionsRow, "Regex", "regex");
     this.createCheckbox(optionsRow, "Groups", "searchGroups", true);
     this.createCheckbox(optionsRow, "Edges", "searchEdges", true);
 
-    const footer = bottomRow.createDiv({ cls: "canvas-search-enhanced-footer" });
+    const footer = panel.createDiv({ cls: "canvas-search-enhanced-footer" });
     const status = footer.createDiv({
       cls: "canvas-search-enhanced-status",
       text: "",
     });
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    input.setAttribute(
-      "title",
-      "Enter next · Shift+Enter previous · Escape close",
-    );
+    footer.createSpan({
+      cls: "canvas-search-enhanced-hint",
+      text: "Enter next · Shift+Enter previous · Esc close",
+    });
 
     this.ui = {
       panel,
@@ -292,7 +275,6 @@ export class CanvasSearchController extends Component {
   private setReplaceVisible(visible: boolean): void {
     if (this.disposed || !this.ui) return;
     this.replaceVisible = visible;
-    this.ui.panel.classList.toggle("has-replace", visible);
     this.ui.replaceRow.classList.toggle("is-visible", visible);
     this.ui.replaceToggle.setAttribute("aria-expanded", String(visible));
     this.ui.replaceToggle.setAttribute(
