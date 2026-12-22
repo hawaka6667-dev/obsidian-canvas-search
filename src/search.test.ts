@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SEARCH_OPTIONS, createSearchExpression, findMatches } from "./search";
+import { isSearchShortcut } from "./search";
 import { compareVersions } from "./version";
 import { normalizeSettings } from "./settings-data";
 
@@ -54,6 +55,26 @@ describe("compareVersions", () => {
     expect(compareVersions("1.0.10", "1.0.2")).toBeGreaterThan(0);
     expect(compareVersions("v2.0.0", "1.99.99")).toBeGreaterThan(0);
     expect(compareVersions("1.0.1", "1.0.1")).toBe(0);
+  });
+
+  describe("search shortcut", () => {
+    it("accepts Ctrl/Cmd+F without extra modifiers", () => {
+      expect(
+        isSearchShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, key: "f" } as KeyboardEvent),
+      ).toBe(true);
+      expect(
+        isSearchShortcut({ ctrlKey: false, metaKey: true, altKey: false, shiftKey: false, key: "F" } as KeyboardEvent),
+      ).toBe(true);
+    });
+
+    it("rejects unrelated and modified chords", () => {
+      expect(
+        isSearchShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: true, key: "f" } as KeyboardEvent),
+      ).toBe(false);
+      expect(
+        isSearchShortcut({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, key: "f" } as KeyboardEvent),
+      ).toBe(false);
+    });
   });
 });
 

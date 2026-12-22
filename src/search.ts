@@ -17,6 +17,15 @@ export interface SearchMatch extends SearchTarget {
   end: number;
 }
 
+export function isSearchShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "f"
+  );
+}
+
 export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
   caseSensitive: false,
   regex: false,

@@ -1,5 +1,6 @@
 import { Notice, Plugin, type WorkspaceLeaf } from "obsidian";
 import { CanvasSearchController } from "./search-controller";
+import { isSearchShortcut } from "./search";
 import {
   CanvasSearchSettingTab,
   DEFAULT_SETTINGS,
@@ -12,6 +13,7 @@ import type { CanvasRuntime, CanvasViewLike } from "./types";
 
 export default class CanvasSearchPlugin extends Plugin {
   private readonly controllers = new Map<WorkspaceLeaf, CanvasSearchController>();
+  private readonly shortcutDocuments = new Set<Document>();
   settings: CanvasSearchSettings = { ...DEFAULT_SETTINGS };
 
   async onload(): Promise<void> {
@@ -67,7 +69,29 @@ export default class CanvasSearchPlugin extends Plugin {
       const controller = new CanvasSearchController(this.app, canvas, this.settings);
       controller.load();
       this.controllers.set(leaf, controller);
+      this.registerShortcutDocument(canvas.wrapperEl.ownerDocument);
     }
+  }
+
+  private registerShortcutDocument(ownerDocument: Document): void {
+    if (this.shortcutDocuments.has(ownerDocument)) return;
+    this.shortcutDocuments.add(ownerDocument);
+    this.registerDomEvent(
+      ownerDocument,
+      "keydown",
+      (event) => this.onSearchShortcut(event),
+      { capture: true },
+    );
+  }
+
+  private onSearchShortcut(event: KeyboardEvent): void {
+    if (!isSearchShortcut(event)) return;
+
+    const controller = this.getActiveController();
+    if (!controller || !controller.handlesShortcutTarget(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    controller.show();
   }
 
   private getActiveController(): CanvasSearchController | undefined {

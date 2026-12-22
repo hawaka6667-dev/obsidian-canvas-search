@@ -100,12 +100,6 @@ export class CanvasSearchController extends Component {
   onload(): void {
     this.createPanel();
     this.ensureToolbarButton();
-    this.registerDomEvent(
-      this.canvas.wrapperEl,
-      "keydown",
-      (event) => this.onCanvasKeydown(event),
-      { capture: true },
-    );
     this.observer = new MutationObserver(() => {
       if (!this.disposed) this.ensureToolbarButton();
     });
@@ -161,6 +155,16 @@ export class CanvasSearchController extends Component {
 
   isFor(canvas: CanvasRuntime): boolean {
     return this.canvas === canvas;
+  }
+
+  handlesShortcutTarget(target: EventTarget | null): boolean {
+    if (this.disposed || !target || typeof target !== "object") return false;
+    const node = target as Node;
+    return (
+      node === this.ownerDocument.body ||
+      node === this.ownerDocument.documentElement ||
+      this.canvas.wrapperEl.contains(node)
+    );
   }
 
   private createPanel(): void {
@@ -287,18 +291,6 @@ export class CanvasSearchController extends Component {
       event.stopPropagation();
       this.hide();
     }
-  }
-
-  private onCanvasKeydown(event: KeyboardEvent): void {
-    if (this.disposed) return;
-    const hasModifier = event.ctrlKey || event.metaKey;
-    if (!hasModifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    this.show();
   }
 
   private scheduleSearch(delay = 120): void {
