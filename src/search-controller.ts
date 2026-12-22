@@ -203,12 +203,6 @@ export class CanvasSearchController extends Component {
       cls: "canvas-search-enhanced-input",
     });
     input.setAttribute("aria-label", "Search query");
-    const status = inputRow.createDiv({
-      cls: "canvas-search-enhanced-status",
-      text: "",
-    });
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
 
     const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
     const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
@@ -239,6 +233,12 @@ export class CanvasSearchController extends Component {
     this.createCheckbox(optionsRow, "Edges", "searchEdges", true);
 
     const footer = bottomRow.createDiv({ cls: "canvas-search-enhanced-footer" });
+    const status = footer.createDiv({
+      cls: "canvas-search-enhanced-status",
+      text: "",
+    });
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
     const hint = footer.createSpan({ cls: "canvas-search-enhanced-hint" });
     hint.appendText("Enter ┘ · Shift+Enter ┘ · Esc ");
     hint.appendText("╵");
