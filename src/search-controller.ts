@@ -204,9 +204,9 @@ export class CanvasSearchController extends Component {
     });
     input.setAttribute("aria-label", "Search query");
 
-    const previousButton = this.createTextButton(inputRow, "↑", "Previous match");
-    const nextButton = this.createTextButton(inputRow, "↓", "Next match");
-    const closeButton = this.createTextButton(inputRow, "×", "Close search");
+    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
+    const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
+    const closeButton = this.createIconButton(inputRow, "x", "Close search");
 
     const replaceRow = panel.createDiv({
       cls: "canvas-search-enhanced-replace-row",
@@ -290,19 +290,20 @@ export class CanvasSearchController extends Component {
     }
   }
 
-  private createTextButton(
+  private createIconButton(
     container: HTMLElement,
-    text: string,
+    icon: string,
     label: string,
   ): HTMLButtonElement {
-    return container.createEl("button", {
-      text,
+    const button = container.createEl("button", {
       cls: "canvas-search-enhanced-icon-button",
       attr: {
         type: "button",
         "aria-label": label,
       },
     });
+    setIcon(button, icon);
+    return button;
   }
 
   private createCheckbox(
