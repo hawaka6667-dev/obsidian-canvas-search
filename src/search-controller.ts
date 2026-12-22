@@ -241,10 +241,7 @@ export class CanvasSearchController extends Component {
     status.setAttribute("aria-live", "polite");
     const hint = footer.createSpan({ cls: "canvas-search-enhanced-hint" });
     hint.appendText("Enter ┘ · Shift+Enter ┘ · Esc ");
-    hint.createSpan({
-      cls: "canvas-search-enhanced-hint-symbol",
-      text: "╵",
-    });
+    hint.appendText("╵");
 
     this.ui = {
       panel,

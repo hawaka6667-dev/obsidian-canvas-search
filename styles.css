@@ -131,12 +131,6 @@
   white-space: nowrap;
 }
 
-.canvas-search-enhanced-hint-symbol {
-  color: #8ccf7e;
-  font-family: var(--font-interface);
-  font-weight: var(--font-bold);
-}
-
 .canvas-search-enhanced-control-group {
   display: block;
 }
