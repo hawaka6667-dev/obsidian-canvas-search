@@ -239,10 +239,18 @@ export class CanvasSearchController extends Component {
     });
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    footer.createSpan({
-      cls: "canvas-search-enhanced-hint",
-      text: "Enter ┘ · Shift+Enter ┘ · Esc",
+    const hint = footer.createSpan({ cls: "canvas-search-enhanced-hint" });
+    hint.appendText("Enter ");
+    hint.createSpan({
+      cls: "canvas-search-enhanced-hint-symbol",
+      text: "╵",
     });
+    hint.appendText(" · Shift+Enter ");
+    hint.createSpan({
+      cls: "canvas-search-enhanced-hint-symbol",
+      text: "╵",
+    });
+    hint.appendText(" · Esc");
 
     this.ui = {
       panel,
