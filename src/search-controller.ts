@@ -188,14 +188,15 @@ export class CanvasSearchController extends Component {
     panel.setAttribute("aria-label", "Search in Canvas");
 
     const inputRow = panel.createDiv({ cls: "canvas-search-enhanced-input-row" });
-    const replaceToggle = this.createIconButton(
-      inputRow,
-      "chevron-down",
-      "Show replace controls",
-    );
+    const replaceToggle = inputRow.createEl("button", {
+      text: "▾",
+      cls: "canvas-search-enhanced-replace-toggle",
+      attr: {
+        type: "button",
+        "aria-label": "Show replace controls",
+      },
+    });
     replaceToggle.setAttribute("aria-expanded", "false");
-    replaceToggle.classList.add("canvas-search-enhanced-replace-toggle");
-    replaceToggle.textContent = "▾";
     const input = inputRow.createEl("input", {
       type: "search",
       placeholder: "Search in Canvas",
@@ -203,9 +204,9 @@ export class CanvasSearchController extends Component {
     });
     input.setAttribute("aria-label", "Search query");
 
-    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
-    const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
-    const closeButton = this.createIconButton(inputRow, "x", "Close search");
+    const previousButton = this.createTextButton(inputRow, "↑", "Previous match");
+    const nextButton = this.createTextButton(inputRow, "↓", "Next match");
+    const closeButton = this.createTextButton(inputRow, "×", "Close search");
 
     const replaceRow = panel.createDiv({
       cls: "canvas-search-enhanced-replace-row",
@@ -224,13 +225,14 @@ export class CanvasSearchController extends Component {
       text: "Replace all",
       attr: { type: "button" },
     });
-    const optionsRow = panel.createDiv({ cls: "canvas-search-enhanced-options" });
+    const bottomRow = panel.createDiv({ cls: "canvas-search-enhanced-bottom-row" });
+    const optionsRow = bottomRow.createDiv({ cls: "canvas-search-enhanced-options" });
     this.createCheckbox(optionsRow, "Match case", "caseSensitive");
     this.createCheckbox(optionsRow, "Regex", "regex");
     this.createCheckbox(optionsRow, "Groups", "searchGroups", true);
     this.createCheckbox(optionsRow, "Edges", "searchEdges", true);
 
-    const footer = panel.createDiv({ cls: "canvas-search-enhanced-footer" });
+    const footer = bottomRow.createDiv({ cls: "canvas-search-enhanced-footer" });
     const status = footer.createDiv({
       cls: "canvas-search-enhanced-status",
       text: "",
@@ -288,20 +290,19 @@ export class CanvasSearchController extends Component {
     }
   }
 
-  private createIconButton(
+  private createTextButton(
     container: HTMLElement,
-    icon: string,
+    text: string,
     label: string,
   ): HTMLButtonElement {
-    const button = container.createEl("button", {
+    return container.createEl("button", {
+      text,
       cls: "canvas-search-enhanced-icon-button",
       attr: {
         type: "button",
         "aria-label": label,
       },
     });
-    setIcon(button, icon);
-    return button;
   }
 
   private createCheckbox(
