@@ -52,9 +52,6 @@ export default class CanvasSearchPlugin extends Plugin {
       this.app.workspace.on("active-leaf-change", () => this.syncControllers()),
     );
     this.app.workspace.onLayoutReady(() => this.syncControllers());
-    if (this.settings.checkUpdatesOnStartup) {
-      this.app.workspace.onLayoutReady(() => void this.checkForUpdates(false));
-    }
   }
 
   onunload(): void {

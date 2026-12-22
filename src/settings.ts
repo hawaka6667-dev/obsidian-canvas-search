@@ -34,12 +34,8 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("About Canvas Search")
       .setDesc(
-        `Version ${this.plugin.manifest.version} · ${this.plugin.manifest.author ?? "Unknown author"}`,
-      );
-
-    new Setting(containerEl)
-      .setName("Repository")
-      .setDesc("View and report issues for Canvas Search.")
+        `Version ${this.plugin.manifest.version} · ${this.plugin.manifest.author ?? "Unknown author"} · ${this.updateStatus}`,
+      )
       .addButton((button) =>
         button.setButtonText("Open issues").onClick(() => {
           window.open(
@@ -48,11 +44,7 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
             "noopener",
           );
         }),
-      );
-
-    new Setting(containerEl)
-      .setName("Check for updates")
-      .setDesc(this.updateStatus)
+      )
       .addButton((button) =>
         button.setButtonText("Check now").onClick(async () => {
           button.setDisabled(true);
@@ -94,18 +86,6 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
           .setValue(String(this.plugin.settings.maxHighlightNodes))
           .onChange(async (value) => {
             this.plugin.settings.maxHighlightNodes = this.toBoundedInteger(value, 20, 1000, 250);
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName("Check for updates on startup")
-      .setDesc("Query the public GitHub release once when Obsidian starts.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.checkUpdatesOnStartup)
-          .onChange(async (value) => {
-            this.plugin.settings.checkUpdatesOnStartup = value;
             await this.plugin.saveSettings();
           }),
       );
