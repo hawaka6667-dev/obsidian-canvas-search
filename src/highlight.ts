@@ -1,4 +1,8 @@
-import { createSearchExpression, type SearchOptions } from "./search";
+import {
+  createSearchExpression,
+  type SearchMatch,
+  type SearchOptions,
+} from "./search";
 import type { CanvasItemRuntime } from "./types";
 
 const MATCH_HIGHLIGHT = "canvas-search-enhanced-matches";
@@ -33,12 +37,17 @@ function getHighlightApi(ownerDocument: Document):
   };
 }
 
+interface MatchedRange {
+  range: Range;
+  start: number;
+}
+
 function rangesForExpression(
   root: HTMLElement | SVGElement,
   expression: RegExp,
   maximumRanges = 1000,
-): Range[] {
-  const ranges: Range[] = [];
+): MatchedRange[] {
+  const ranges: MatchedRange[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const textNodes: Text[] = [];
   let textNode = walker.nextNode();
@@ -68,7 +77,7 @@ function rangesForExpression(
     const range = root.ownerDocument.createRange();
     range.setStart(startSegment.node, start - startSegment.offset);
     range.setEnd(endSegment.node, end - endSegment.offset);
-    ranges.push(range);
+    ranges.push({ range, start });
   }
 
   return ranges;
@@ -110,6 +119,7 @@ export function applyHighlights(
   ownerDocument: Document,
   items: CanvasItemRuntime[],
   activeItem: CanvasItemRuntime | undefined,
+  activeMatch: SearchMatch | undefined,
   query: string,
   options: Pick<SearchOptions, "caseSensitive" | "regex">,
 ): void {
@@ -137,15 +147,21 @@ export function applyHighlights(
     if (!element) continue;
 
     element.classList.add("canvas-search-enhanced-node");
-    matchRanges.push(
-      ...rangesForExpression(element, expression, 1000 - matchRanges.length),
+    const itemRanges = rangesForExpression(
+      element,
+      expression,
+      1000 - matchRanges.length,
     );
+    matchRanges.push(...itemRanges.map(({ range }) => range));
     if (item === activeItem) {
       element.classList.add("canvas-search-enhanced-active-node");
-      expression.lastIndex = 0;
-      activeRanges.push(
-        ...rangesForExpression(element, expression, 1000 - activeRanges.length),
-      );
+      const activeRange =
+        activeMatch?.occurrence !== undefined
+          ? itemRanges[activeMatch.occurrence]
+          : activeMatch
+            ? itemRanges.find(({ start }) => start === activeMatch.start)
+            : undefined;
+      if (activeRange) activeRanges.push(activeRange.range);
     }
     if (matchRanges.length >= 1000 && activeRanges.length >= 1000) break;
   }

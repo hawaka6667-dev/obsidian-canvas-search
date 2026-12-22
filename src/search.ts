@@ -15,6 +15,7 @@ export interface SearchTarget {
 export interface SearchMatch extends SearchTarget {
   start: number;
   end: number;
+  occurrence?: number | undefined;
   captures?: Array<string | undefined> | undefined;
   namedCaptures?: Record<string, string | undefined> | undefined;
 }
@@ -68,6 +69,7 @@ export function findMatches(
 
   for (const target of targets) {
     expression.lastIndex = 0;
+    let occurrence = 0;
     for (const match of target.text.matchAll(expression)) {
       const matchText = match[0];
       const start = match.index;
@@ -76,9 +78,11 @@ export function findMatches(
         ...target,
         start,
         end: start + matchText.length,
+        occurrence,
         captures: options.regex ? Array.from(match).slice(1) : undefined,
         namedCaptures: options.regex ? match.groups : undefined,
       });
+      occurrence += 1;
       if (matches.length >= maximumMatches) return matches;
     }
   }

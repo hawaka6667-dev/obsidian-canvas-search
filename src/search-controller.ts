@@ -43,6 +43,7 @@ self.onmessage = (event) => {
     const matches = [];
     for (const target of targets) {
       expression.lastIndex = 0;
+      let occurrence = 0;
       for (const match of target.text.matchAll(expression)) {
         if (match.index === undefined || match[0].length === 0) continue;
         matches.push({
@@ -52,9 +53,11 @@ self.onmessage = (event) => {
           text: target.text,
           start: match.index,
           end: match.index + match[0].length,
+          occurrence,
           captures: Array.from(match).slice(1),
           namedCaptures: match.groups
         });
+        occurrence += 1;
         if (matches.length >= maximumMatches) break;
       }
       if (matches.length >= maximumMatches) break;
@@ -280,6 +283,7 @@ export class CanvasSearchController extends Component {
   private setReplaceVisible(visible: boolean): void {
     if (this.disposed || !this.ui) return;
     this.replaceVisible = visible;
+    this.ui.panel.classList.toggle("is-replace-visible", visible);
     this.ui.replaceRow.classList.toggle("is-visible", visible);
     this.ui.replaceToggle.setAttribute("aria-expanded", String(visible));
     this.ui.replaceToggle.setAttribute(
@@ -854,6 +858,7 @@ export class CanvasSearchController extends Component {
       this.ownerDocument,
       this.highlightedItems,
       this.activeItem,
+      this.activeIndex >= 0 ? this.matches[this.activeIndex] : undefined,
       this.ui.input.value,
       this.options,
     );

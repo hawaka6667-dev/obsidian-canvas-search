@@ -19,7 +19,9 @@ describe("findMatches", () => {
   };
 
   it("finds every case-insensitive literal occurrence", () => {
-    expect(findMatches("alpha", [target], DEFAULT_SEARCH_OPTIONS)).toHaveLength(3);
+    const matches = findMatches("alpha", [target], DEFAULT_SEARCH_OPTIONS);
+    expect(matches).toHaveLength(3);
+    expect(matches.map((match) => match.occurrence)).toEqual([0, 1, 2]);
   });
 
   it("honors a global result cap", () => {
