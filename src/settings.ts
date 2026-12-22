@@ -32,10 +32,8 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("About Canvas Search")
-      .setDesc(
-        `Version ${this.plugin.manifest.version} · ${this.plugin.manifest.author ?? "Unknown author"} · ${this.updateStatus}`,
-      )
+      .setName("Check for updates & issues")
+      .setDesc(this.updateStatus)
       .addButton((button) =>
         button.setButtonText("Open issues").onClick(() => {
           window.open(
