@@ -13,7 +13,7 @@ import type { CanvasRuntime, CanvasViewLike } from "./types";
 
 export default class CanvasSearchPlugin extends Plugin {
   private readonly controllers = new Map<WorkspaceLeaf, CanvasSearchController>();
-  private readonly shortcutDocuments = new Set<Document>();
+  private readonly shortcutWindows = new Set<Window>();
   settings: CanvasSearchSettings = { ...DEFAULT_SETTINGS };
 
   async onload(): Promise<void> {
@@ -69,15 +69,17 @@ export default class CanvasSearchPlugin extends Plugin {
       const controller = new CanvasSearchController(this.app, canvas, this.settings);
       controller.load();
       this.controllers.set(leaf, controller);
-      this.registerShortcutDocument(canvas.wrapperEl.ownerDocument);
+      this.registerShortcutWindow(canvas.wrapperEl.ownerDocument);
     }
   }
 
-  private registerShortcutDocument(ownerDocument: Document): void {
-    if (this.shortcutDocuments.has(ownerDocument)) return;
-    this.shortcutDocuments.add(ownerDocument);
+  private registerShortcutWindow(ownerDocument: Document): void {
+    const ownerWindow = ownerDocument.defaultView;
+    if (!ownerWindow || this.shortcutWindows.has(ownerWindow)) return;
+    this.shortcutWindows.add(ownerWindow);
+    // Obsidian consumes Ctrl/Cmd+F during document capture, so handle it one phase earlier.
     this.registerDomEvent(
-      ownerDocument,
+      ownerWindow,
       "keydown",
       (event) => this.onSearchShortcut(event),
       { capture: true },
