@@ -15,15 +15,25 @@ export interface SearchTarget {
 export interface SearchMatch extends SearchTarget {
   start: number;
   end: number;
+  captures?: Array<string | undefined> | undefined;
+  namedCaptures?: Record<string, string | undefined> | undefined;
 }
 
-export function isSearchShortcut(event: KeyboardEvent): boolean {
+function isShortcut(event: KeyboardEvent, key: string): boolean {
   return (
     (event.ctrlKey || event.metaKey) &&
     !event.altKey &&
     !event.shiftKey &&
-    event.key.toLowerCase() === "f"
+    event.key.toLowerCase() === key
   );
+}
+
+export function isSearchShortcut(event: KeyboardEvent): boolean {
+  return isShortcut(event, "f");
+}
+
+export function isReplaceShortcut(event: KeyboardEvent): boolean {
+  return isShortcut(event, "h");
 }
 
 export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
@@ -66,12 +76,49 @@ export function findMatches(
         ...target,
         start,
         end: start + matchText.length,
+        captures: options.regex ? Array.from(match).slice(1) : undefined,
+        namedCaptures: options.regex ? match.groups : undefined,
       });
       if (matches.length >= maximumMatches) return matches;
     }
   }
 
   return matches;
+}
+
+export function getReplacementText(
+  match: SearchMatch,
+  replacement: string,
+  regex: boolean,
+): string {
+  if (!regex) return replacement;
+
+  const captures = match.captures ?? [];
+  const prefix = match.text.slice(0, match.start);
+  const suffix = match.text.slice(match.end);
+  const matchedText = match.text.slice(match.start, match.end);
+  return replacement.replace(
+    /\$(\$|&|`|'|\d{1,2}|<[^>]+>)/g,
+    (token: string, directive: string) => {
+      if (directive === "$") return "$";
+      if (directive === "&") return matchedText;
+      if (directive === "`") return prefix;
+      if (directive === "'") return suffix;
+      if (directive.startsWith("<")) {
+        if (!match.namedCaptures) return token;
+        return match.namedCaptures[directive.slice(1, -1)] ?? "";
+      }
+
+      const captureIndex = Number.parseInt(directive, 10);
+      if (captureIndex > 0 && captureIndex <= captures.length) {
+        return captures[captureIndex - 1] ?? "";
+      }
+      if (directive.length === 2 && captures.length >= Number(directive[0])) {
+        return `${captures[Number(directive[0]) - 1] ?? ""}${directive[1]}`;
+      }
+      return token;
+    },
+  );
 }
 
 export function getMatchCountLabel(count: number): string {

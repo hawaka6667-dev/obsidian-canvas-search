@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_SEARCH_OPTIONS,
   findMatches,
+  getReplacementText,
   getMatchCountLabel,
   type SearchMatch,
   type SearchOptions,
@@ -14,6 +15,7 @@ import {
 } from "./search";
 import type { CanvasSearchSettings } from "./settings";
 import type {
+  CanvasEdgeData,
   CanvasItemRuntime,
   CanvasNodeData,
   CanvasRuntime,
@@ -49,7 +51,9 @@ self.onmessage = (event) => {
           label: target.label,
           text: target.text,
           start: match.index,
-          end: match.index + match[0].length
+          end: match.index + match[0].length,
+          captures: Array.from(match).slice(1),
+          namedCaptures: match.groups
         });
         if (matches.length >= maximumMatches) break;
       }
@@ -65,6 +69,11 @@ self.onmessage = (event) => {
 interface SearchUi {
   panel: HTMLElement;
   input: HTMLInputElement;
+  replaceToggle: HTMLButtonElement;
+  replaceRow: HTMLElement;
+  replaceInput: HTMLInputElement;
+  replaceButton: HTMLButtonElement;
+  replaceAllButton: HTMLButtonElement;
   status: HTMLElement;
   previousButton: HTMLButtonElement;
   nextButton: HTMLButtonElement;
@@ -86,6 +95,7 @@ export class CanvasSearchController extends Component {
   private activeItem: CanvasItemRuntime | undefined;
   private activeIndex = -1;
   private visible = false;
+  private replaceVisible = false;
   private disposed = false;
 
   constructor(
@@ -124,12 +134,14 @@ export class CanvasSearchController extends Component {
     this.searchButton = null;
   }
 
-  show(): void {
+  show(replace = false): void {
     if (this.disposed || !this.ui) return;
     this.visible = true;
     this.ui.panel.classList.add("is-visible");
-    this.ui.input.focus();
-    this.ui.input.select();
+    if (replace) this.setReplaceVisible(true);
+    const input = this.replaceVisible ? this.ui.replaceInput : this.ui.input;
+    input.focus();
+    input.select();
     if (this.ui.input.value) this.scheduleSearch(0);
   }
 
@@ -138,6 +150,7 @@ export class CanvasSearchController extends Component {
     this.cancelPendingSearch();
     this.visible = false;
     this.ui.panel.classList.remove("is-visible");
+    this.setReplaceVisible(false);
     this.clearHighlights();
     this.setStatus("");
     this.canvas.wrapperEl.focus();
@@ -175,6 +188,14 @@ export class CanvasSearchController extends Component {
     panel.setAttribute("aria-label", "Search in Canvas");
 
     const inputRow = panel.createDiv({ cls: "canvas-search-enhanced-input-row" });
+    const replaceToggle = this.createIconButton(
+      inputRow,
+      "chevron-down",
+      "Show replace controls",
+    );
+    replaceToggle.setAttribute("aria-expanded", "false");
+    replaceToggle.classList.add("canvas-search-enhanced-replace-toggle");
+    replaceToggle.textContent = "▾";
     const input = inputRow.createEl("input", {
       type: "search",
       placeholder: "Search in Canvas",
@@ -182,41 +203,107 @@ export class CanvasSearchController extends Component {
     });
     input.setAttribute("aria-label", "Search query");
 
-    const previousButton = this.createIconButton(inputRow, "arrow-up", "Previous match");
-    const nextButton = this.createIconButton(inputRow, "arrow-down", "Next match");
+    const previousButton = inputRow.createEl("button", {
+      text: "↑",
+      cls: "canvas-search-enhanced-icon-button",
+      attr: {
+        type: "button",
+        "aria-label": "Previous match",
+      },
+    });
+    const nextButton = inputRow.createEl("button", {
+      text: "↓",
+      cls: "canvas-search-enhanced-icon-button",
+      attr: {
+        type: "button",
+        "aria-label": "Next match",
+      },
+    });
+
+    const replaceRow = panel.createDiv({
+      cls: "canvas-search-enhanced-replace-row",
+    });
+    const replaceInput = replaceRow.createEl("input", {
+      type: "text",
+      placeholder: "Replace with",
+      cls: "canvas-search-enhanced-input",
+    });
+    replaceInput.setAttribute("aria-label", "Replacement text");
+    const replaceButton = replaceRow.createEl("button", {
+      text: "Replace",
+      attr: { type: "button" },
+    });
+    const replaceAllButton = replaceRow.createEl("button", {
+      text: "Replace all",
+      attr: { type: "button" },
+    });
+    inputRow.append(replaceRow);
     const closeButton = this.createIconButton(inputRow, "x", "Close search");
 
-    const optionsRow = panel.createDiv({ cls: "canvas-search-enhanced-options" });
+    const bottomRow = panel.createDiv({ cls: "canvas-search-enhanced-bottom-row" });
+    const optionsRow = bottomRow.createDiv({ cls: "canvas-search-enhanced-options" });
     this.createCheckbox(optionsRow, "Match case", "caseSensitive");
     this.createCheckbox(optionsRow, "Regex", "regex");
     this.createCheckbox(optionsRow, "Groups", "searchGroups", true);
     this.createCheckbox(optionsRow, "Edges", "searchEdges", true);
 
-    const footer = panel.createDiv({ cls: "canvas-search-enhanced-footer" });
+    const footer = bottomRow.createDiv({ cls: "canvas-search-enhanced-footer" });
     const status = footer.createDiv({
       cls: "canvas-search-enhanced-status",
       text: "",
     });
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    footer.createSpan({
-      cls: "canvas-search-enhanced-hint",
-      text: "Enter next · Shift+Enter previous · Esc close",
-    });
+    input.setAttribute(
+      "title",
+      "Enter next · Shift+Enter previous · Escape close",
+    );
 
     this.ui = {
       panel,
       input,
+      replaceToggle,
+      replaceRow,
+      replaceInput,
+      replaceButton,
+      replaceAllButton,
       status,
       previousButton,
       nextButton,
       closeButton,
     };
+    this.registerDomEvent(replaceToggle, "click", () =>
+      this.setReplaceVisible(!this.replaceVisible),
+    );
     this.registerDomEvent(input, "input", () => this.scheduleSearch());
     this.registerDomEvent(input, "keydown", (event) => this.onInputKeydown(event));
     this.registerDomEvent(previousButton, "click", () => void this.navigate(-1));
     this.registerDomEvent(nextButton, "click", () => void this.navigate(1));
     this.registerDomEvent(closeButton, "click", () => this.hide());
+    this.registerDomEvent(replaceInput, "keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      void this.replaceMatches(false);
+    });
+    this.registerDomEvent(replaceButton, "click", () => void this.replaceMatches(false));
+    this.registerDomEvent(replaceAllButton, "click", () => void this.replaceMatches(true));
+  }
+
+  private setReplaceVisible(visible: boolean): void {
+    if (this.disposed || !this.ui) return;
+    this.replaceVisible = visible;
+    this.ui.panel.classList.toggle("has-replace", visible);
+    this.ui.replaceRow.classList.toggle("is-visible", visible);
+    this.ui.replaceToggle.setAttribute("aria-expanded", String(visible));
+    this.ui.replaceToggle.setAttribute(
+      "aria-label",
+      visible ? "Hide replace controls" : "Show replace controls",
+    );
+    this.ui.replaceToggle.textContent = visible ? "▴" : "▾";
+    if (visible) {
+      this.ui.replaceInput.focus();
+      this.ui.replaceInput.select();
+    }
   }
 
   private createIconButton(
@@ -316,11 +403,11 @@ export class CanvasSearchController extends Component {
     const query = this.ui.input.value;
     this.activeIndex = -1;
     this.activeItem = undefined;
+    this.matches = [];
+    this.searchKey = "";
+    this.clearHighlights();
 
     if (!query) {
-      this.matches = [];
-      this.searchKey = "";
-      this.clearHighlights();
       this.setStatus("");
       return;
     }
@@ -621,6 +708,121 @@ export class CanvasSearchController extends Component {
         console.warn("Search in Canvas: could not select the matched item", error);
       }
     }
+  }
+
+  private async replaceMatches(all: boolean): Promise<void> {
+    if (this.disposed || !this.ui || !this.visible) return;
+    const query = this.ui.input.value;
+    const replacementText = this.ui.replaceInput.value;
+    const expectedKey = this.getSearchKey(query);
+    if (this.searchKey !== expectedKey) {
+      this.cancelPendingSearch();
+      await this.search();
+    }
+    const completedRequestId = this.requestId;
+    if (
+      this.disposed ||
+      !this.ui ||
+      !this.visible ||
+      this.requestId !== completedRequestId ||
+      this.searchKey !== expectedKey ||
+      this.ui.input.value !== query ||
+      this.ui.replaceInput.value !== replacementText ||
+      !this.matches.length
+    ) {
+      return;
+    }
+
+    const data = this.canvas.getData?.();
+    if (!data?.nodes || !this.canvas.setData || !this.canvas.requestSave) {
+      this.setStatus("Replace is unavailable for this Canvas");
+      return;
+    }
+
+    const selected =
+      !all && this.activeIndex >= 0 ? this.matches[this.activeIndex] : undefined;
+    const candidates = all ? this.matches : [selected ?? this.matches[0]];
+    const grouped = new Map<string, SearchMatch[]>();
+    for (const match of candidates) {
+      if (!match) continue;
+      const key = `${match.kind}:${match.id}`;
+      const group = grouped.get(key) ?? [];
+      group.push(match);
+      grouped.set(key, group);
+    }
+
+    const nodesById = new Map(data.nodes.map((node) => [node.id, node]));
+    const edgesById = new Map(data.edges?.map((edge) => [edge.id, edge]));
+    let replacementCount = 0;
+    for (const matches of grouped.values()) {
+      const item = matches[0];
+      if (!item) continue;
+      const datum: CanvasNodeData | CanvasEdgeData | undefined =
+        item.kind === "edge"
+          ? edgesById.get(item.id)
+          : nodesById.get(item.id);
+      if (!datum) continue;
+
+      const field =
+        item.kind === "edge"
+          ? "label"
+          : datum.type === "text"
+            ? "text"
+            : datum.type === "group"
+              ? "label"
+              : datum.type === "link"
+                ? "url"
+                : undefined;
+      if (!field) continue;
+
+      const originalValue = datum[field];
+      if (typeof originalValue !== "string") continue;
+      const pieces: string[] = [];
+      let cursor = 0;
+      for (const match of [...matches].sort((left, right) => left.start - right.start)) {
+        const replacement = getReplacementText(
+          match,
+          replacementText,
+          this.options.regex,
+        );
+        if (
+          match.start < 0 ||
+          match.end < match.start ||
+          match.text.slice(match.start, match.end) !==
+            originalValue.slice(match.start, match.end)
+        ) {
+          continue;
+        }
+        pieces.push(originalValue.slice(cursor, match.start), replacement);
+        cursor = match.end;
+        replacementCount += 1;
+      }
+      if (cursor === 0) continue;
+      pieces.push(originalValue.slice(cursor));
+      datum[field] = pieces.join("");
+    }
+
+    if (!replacementCount) {
+      this.setStatus("No editable Canvas matches");
+      return;
+    }
+
+    try {
+      this.canvas.setData(data);
+      this.canvas.requestSave(false);
+    } catch (error) {
+      console.error("Search in Canvas: failed to replace matches", error);
+      this.setStatus("Replace failed");
+      new Notice("Search in Canvas: could not save the replacements.");
+      return;
+    }
+    this.matches = [];
+    this.searchKey = "";
+    this.activeIndex = -1;
+    this.activeItem = undefined;
+    this.clearHighlights();
+    this.setStatus(`Replaced ${replacementCount}`);
+    this.scheduleSearch(0);
   }
 
   private getRuntimeItem(match: SearchMatch): CanvasItemRuntime | undefined {

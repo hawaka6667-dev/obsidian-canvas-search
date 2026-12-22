@@ -20,6 +20,10 @@
   gap: var(--size-4-2);
 }
 
+.canvas-search-enhanced-panel.is-visible.has-replace {
+  width: min(900px, calc(100% - var(--size-4-12)));
+}
+
 .canvas-search-enhanced-input-row {
   display: flex;
   align-items: center;
@@ -40,15 +44,44 @@
   place-items: center;
 }
 
+.canvas-search-enhanced-replace-row {
+  display: none;
+  align-items: center;
+  gap: var(--size-2-2);
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.canvas-search-enhanced-replace-row.is-visible {
+  display: flex;
+}
+
+.canvas-search-enhanced-replace-row button {
+  flex: 0 0 auto;
+}
+
+.canvas-search-enhanced-replace-toggle,
+.canvas-search-enhanced-icon-button {
+  font-size: var(--font-ui-medium);
+  line-height: 1;
+}
+
+.canvas-search-enhanced-bottom-row,
 .canvas-search-enhanced-options,
 .canvas-search-enhanced-footer {
   display: flex;
   align-items: center;
+}
+
+.canvas-search-enhanced-bottom-row {
+  justify-content: space-between;
   gap: var(--size-4-3);
+  min-width: 0;
 }
 
 .canvas-search-enhanced-options {
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  gap: var(--size-4-3);
 }
 
 .canvas-search-enhanced-option {
@@ -65,7 +98,9 @@
 }
 
 .canvas-search-enhanced-footer {
-  justify-content: space-between;
+  flex: 1 1 8rem;
+  justify-content: flex-end;
+  min-width: 0;
   min-height: 1.25rem;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
@@ -76,10 +111,6 @@
   color: var(--text-normal);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.canvas-search-enhanced-hint {
-  flex: 0 0 auto;
 }
 
 .canvas-search-enhanced-control-group {
@@ -130,7 +161,20 @@
     width: calc(100% - var(--size-4-4));
   }
 
-  .canvas-search-enhanced-hint {
-    display: none;
+  .canvas-search-enhanced-panel.is-visible.has-replace {
+    width: calc(100% - var(--size-4-4));
+  }
+
+  .canvas-search-enhanced-panel.is-visible.has-replace
+    .canvas-search-enhanced-input-row {
+    flex-wrap: wrap;
+  }
+
+  .canvas-search-enhanced-replace-row {
+    flex-basis: 100%;
+  }
+
+  .canvas-search-enhanced-bottom-row {
+    gap: var(--size-2-2);
   }
 }

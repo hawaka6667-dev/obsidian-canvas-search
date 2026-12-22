@@ -1,6 +1,6 @@
 import { Notice, Plugin, type WorkspaceLeaf } from "obsidian";
 import { CanvasSearchController } from "./search-controller";
-import { isSearchShortcut } from "./search";
+import { isReplaceShortcut, isSearchShortcut } from "./search";
 import {
   CanvasSearchSettingTab,
   DEFAULT_SETTINGS,
@@ -26,6 +26,16 @@ export default class CanvasSearchPlugin extends Plugin {
         const controller = this.getActiveController();
         if (!controller) return false;
         if (!checking) controller.show();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "open-replace",
+      name: "Open replace in Canvas",
+      checkCallback: (checking) => {
+        const controller = this.getActiveController();
+        if (!controller) return false;
+        if (!checking) controller.show(true);
         return true;
       },
     });
@@ -87,13 +97,14 @@ export default class CanvasSearchPlugin extends Plugin {
   }
 
   private onSearchShortcut(event: KeyboardEvent): void {
-    if (!isSearchShortcut(event)) return;
+    const replace = isReplaceShortcut(event);
+    if (!replace && !isSearchShortcut(event)) return;
 
     const controller = this.getActiveController();
     if (!controller || !controller.handlesShortcutTarget(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    controller.show();
+    controller.show(replace);
   }
 
   private getActiveController(): CanvasSearchController | undefined {

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SEARCH_OPTIONS, createSearchExpression, findMatches } from "./search";
-import { isSearchShortcut } from "./search";
+import {
+  DEFAULT_SEARCH_OPTIONS,
+  createSearchExpression,
+  findMatches,
+  getReplacementText,
+  isReplaceShortcut,
+  isSearchShortcut,
+} from "./search";
 import { compareVersions } from "./version";
 import { normalizeSettings } from "./settings-data";
 
@@ -75,6 +81,58 @@ describe("compareVersions", () => {
         isSearchShortcut({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, key: "f" } as KeyboardEvent),
       ).toBe(false);
     });
+
+    it("recognizes the Ctrl/Cmd+H replacement shortcut", () => {
+      expect(
+        isReplaceShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, key: "h" } as KeyboardEvent),
+      ).toBe(true);
+      expect(
+        isReplaceShortcut({ ctrlKey: false, metaKey: true, altKey: false, shiftKey: false, key: "H" } as KeyboardEvent),
+      ).toBe(true);
+      expect(
+        isReplaceShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: true, key: "h" } as KeyboardEvent),
+      ).toBe(false);
+    });
+  });
+});
+
+describe("getReplacementText", () => {
+  it("keeps replacement tokens literal for plain searches", () => {
+    const [match] = findMatches("alpha", [{
+      id: "1",
+      kind: "node",
+      label: "node",
+      text: "alpha",
+    }], DEFAULT_SEARCH_OPTIONS);
+    expect(
+      getReplacementText(match!, "$& beta", false),
+    ).toBe("$& beta");
+  });
+
+  it("expands captures and matched text for regex searches", () => {
+    const options = { ...DEFAULT_SEARCH_OPTIONS, regex: true };
+    const [match] = findMatches("(alpha) (\\d+)", [{
+      id: "1",
+      kind: "node",
+      label: "node",
+      text: "one alpha 42",
+    }], options);
+    expect(
+      getReplacementText(match!, "$2-$1-$&", true),
+    ).toBe("42-alpha-alpha 42");
+  });
+
+  it("expands unmatched named captures as empty text", () => {
+    const options = { ...DEFAULT_SEARCH_OPTIONS, regex: true };
+    const [match] = findMatches("(?<first>alpha)(?<optional> beta)?", [{
+      id: "1",
+      kind: "node",
+      label: "node",
+      text: "alpha",
+    }], options);
+    expect(
+      getReplacementText(match!, "$<first>-$<optional>", true),
+    ).toBe("alpha-");
   });
 });
 

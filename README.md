@@ -11,6 +11,8 @@ Obsidian internals or requiring Electron APIs.
 - Highlights every visible text occurrence and every matching node or edge.
 - Distinguishes the current result when navigating.
 - Supports case-sensitive and regular-expression searches.
+- Supports scoped replacement of text cards, link URLs, group labels, and edge
+  labels.
 - Lets users include or exclude groups and edges.
 - Works on desktop and mobile.
 - Cleans up event handlers, DOM nodes, and text highlights when a Canvas closes
@@ -21,9 +23,13 @@ Obsidian internals or requiring Electron APIs.
 1. Open a Canvas.
 2. Run **Open search in Canvas** (`Ctrl/Cmd+F` by default) or use the search
    button in the Canvas toolbar.
-3. Type a query.
-4. Press `Enter` / `Shift+Enter` to move to the next / previous result.
-5. Press `Escape` to close the panel and clear highlights.
+3. Press `Ctrl/Cmd+H`, use **Open replace in Canvas**, or click the down-arrow
+   button to expand the collapsed replace controls.
+4. Type a query and press `Enter` / `Shift+Enter` to move to the next / previous
+   result.
+5. Use **Replace** for the current match or **Replace all** for all editable
+   Canvas matches. Embedded Markdown file content is searched but not rewritten.
+6. Press `Escape` to close the panel and clear highlights.
 
 Regular-expression mode uses JavaScript regular-expression syntax. Invalid
 expressions are reported in the panel instead of silently running a different

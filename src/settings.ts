@@ -39,14 +39,26 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Repository")
-      .setDesc("Source code, releases, and issue tracker.")
+      .setDesc("View and report issues for Canvas Search.")
       .addButton((button) =>
-        button.setButtonText("Open GitHub").onClick(() => {
+        button.setButtonText("Open issues").onClick(() => {
           window.open(
-            "https://github.com/hawaka6667-dev/obsidian-canvas-search",
+            "https://github.com/hawaka6667-dev/obsidian-canvas-search/issues",
             "_blank",
             "noopener",
           );
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Check for updates")
+      .setDesc(this.updateStatus)
+      .addButton((button) =>
+        button.setButtonText("Check now").onClick(async () => {
+          button.setDisabled(true);
+          const result = await this.plugin.checkForUpdates(true);
+          this.updateStatus = result;
+          this.display();
         }),
       );
 
@@ -115,17 +127,6 @@ export class CanvasSearchSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl)
-      .setName("Check for updates")
-      .setDesc(this.updateStatus)
-      .addButton((button) =>
-        button.setButtonText("Check now").onClick(async () => {
-          button.setDisabled(true);
-          const result = await this.plugin.checkForUpdates(true);
-          this.updateStatus = result;
-          this.display();
-        }),
-      );
   }
 
   private toBoundedInteger(

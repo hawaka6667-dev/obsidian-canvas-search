@@ -36,6 +36,8 @@ export interface CanvasItemRuntime {
 
 export interface CanvasRuntime {
   getData?: () => CanvasData;
+  setData?: (data: CanvasData) => void;
+  requestSave?: (pushHistory?: boolean) => void;
   nodes: Map<string, CanvasItemRuntime>;
   edges: Map<string, CanvasItemRuntime>;
   wrapperEl: HTMLElement;
